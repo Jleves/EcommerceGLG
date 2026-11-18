@@ -53,9 +53,14 @@ public class JwtRequestFilter extends OncePerRequestFilter {
         try {
             authenticate(jwt, request);
         } catch (ExpiredJwtException exception) {
+            if (continueAnonymous(request, response, filterChain)) return;
             reject(request, response, ApiErrorCode.AUTH_TOKEN_EXPIRED, "La sesión expiró.");
             return;
-        } catch (JwtException | IllegalArgumentException | AuthenticationException exception) {
+        } catch (JwtException | CredentialRejectedException | org.springframework.security.core.userdetails.UsernameNotFoundException exception) {
+            if (continueAnonymous(request, response, filterChain)) return;
+            reject(request, response, ApiErrorCode.AUTH_TOKEN_INVALID, "El token de acceso es inválido.");
+            return;
+        } catch (IllegalArgumentException | AuthenticationException exception) {
             reject(request, response, ApiErrorCode.AUTH_TOKEN_INVALID, "El token de acceso es inválido.");
             return;
         }
@@ -71,7 +76,7 @@ public class JwtRequestFilter extends OncePerRequestFilter {
 
         AuthenticatedUser userDetails = userDetailsService.loadUserById(userId);
         if (!userDetails.isEnabled() || !jwtUtil.isTokenValid(jwt, userDetails)) {
-            throw new IllegalArgumentException("JWT subject does not match authenticated user");
+            throw new CredentialRejectedException("JWT subject does not match authenticated user");
         }
 
         String sessionId = jwtUtil.extractSessionId(jwt);
@@ -83,6 +88,13 @@ public class JwtRequestFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(authentication);
         request.setAttribute(RequestLoggingFilter.USER_ID_ATTRIBUTE, userDetails.id());
         request.setAttribute(RequestLoggingFilter.SESSION_ID_ATTRIBUTE, sessionId);
+    }
+
+    private boolean continueAnonymous(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+        if (!PublicAnonymousRoutes.matches(request)) return false;
+        SecurityContextHolder.clearContext();
+        chain.doFilter(request, response);
+        return true;
     }
 
     private void reject(HttpServletRequest request, HttpServletResponse response,

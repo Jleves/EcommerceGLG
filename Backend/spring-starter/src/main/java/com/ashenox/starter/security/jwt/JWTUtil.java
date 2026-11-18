@@ -20,18 +20,24 @@ public class JWTUtil {
     private final AppProperties appProperties;
 
     private Key getSignInKey() {
-        String secret = appProperties.getSecurity().getJwt().getSecret();
-        byte[] keyBytes = Decoders.BASE64.decode(secret);
-        return Keys.hmacShaKeyFor(keyBytes);
+        try {
+            String secret = appProperties.getSecurity().getJwt().getSecret();
+            byte[] keyBytes = Decoders.BASE64.decode(secret);
+            return Keys.hmacShaKeyFor(keyBytes);
+        } catch (RuntimeException e) {
+            // Server key configuration is not a rejected visitor credential.
+            throw new IllegalStateException("JWT signing key configuration is invalid", e);
+        }
     }
 
     // El subject es exclusivamente el ID persistido, nunca el correo de login.
     public Long extractUserId(String token) {
         String subject = extractClaim(token, claims -> claims.get(Claims.SUBJECT, String.class));
         if (subject == null || !subject.matches("[1-9][0-9]{0,18}")) {
-            throw new IllegalArgumentException("JWT subject must be a positive user ID");
+            throw new CredentialRejectedException("JWT subject must be a positive user ID");
         }
-        return Long.valueOf(subject);
+        try { return Long.valueOf(subject); }
+        catch (NumberFormatException e) { throw new CredentialRejectedException("JWT subject is out of range"); }
     }
 
     // Extrae la fecha de expiración
@@ -91,7 +97,7 @@ public class JWTUtil {
     private boolean isTokenExpired(String token) {
         Date expiration = extractExpiration(token);
         if (expiration == null) {
-            throw new IllegalArgumentException("JWT expiration is required");
+            throw new CredentialRejectedException("JWT expiration is required");
         }
         return !expiration.after(new Date());
     }

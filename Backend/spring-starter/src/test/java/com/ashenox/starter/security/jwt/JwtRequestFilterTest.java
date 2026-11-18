@@ -137,6 +137,71 @@ class JwtRequestFilterTest {
         verify(userDetailsService, never()).loadUserByUsername(anyString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/public/products", "/api/public/products/7", "/api/public/products/7/related", "/api/public/catalog", "/api/public/offers"})
+    void expiredCredentialContinuesOnlyOnSelectedPublicGets(String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setCookies(new Cookie(AuthCookieService.ACCESS_TOKEN, "expired"));
+        when(jwtUtil.extractUserId("expired")).thenThrow(mock(ExpiredJwtException.class));
+        MockFilterChain chain = new MockFilterChain();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, chain);
+        assertThat(chain.getRequest()).isSameAs(request);
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(response.getHeaders("Set-Cookie")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/public/metrics/session", "/api/public/metrics/session/confirm", "/api/public/metrics/activity", "/api/public/metrics/events"})
+    void typedRejectionContinuesOnMetricsPosts(String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+        request.setCookies(new Cookie(AuthCookieService.ACCESS_TOKEN, "invalid"));
+        when(jwtUtil.extractUserId("invalid")).thenThrow(new CredentialRejectedException("known rejection"));
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+        assertThat(chain.getRequest()).isSameAs(request);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/auth/me", "/api/admin/users", "/api/public/subscriptions", "/api/public/products/7/other", "/api/public/unknown"})
+    void invalidCredentialDoesNotBroadenPublicAllowlist(String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setCookies(new Cookie(AuthCookieService.ACCESS_TOKEN, "invalid"));
+        when(jwtUtil.extractUserId("invalid")).thenThrow(new CredentialRejectedException("known rejection"));
+        MockFilterChain chain = new MockFilterChain(); MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, chain);
+        assertThat(chain.getRequest()).isNull(); assertThat(response.getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void infrastructureFailureNeverContinuesAnonymously() throws Exception {
+        when(jwtUtil.extractUserId("token")).thenReturn(7L);
+        when(userDetailsService.loadUserById(7L)).thenThrow(new org.springframework.security.authentication.AuthenticationServiceException("database unavailable"));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/public/products");
+        request.setCookies(new Cookie(AuthCookieService.ACCESS_TOKEN, "token"));
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+        assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void revokedSessionContinuesPubliclyButNotPrivately() throws Exception {
+        var principal = new AuthenticatedUser(7L, "user@example.com", "hash", Role.USER, true);
+        when(jwtUtil.extractUserId("token")).thenReturn(7L);
+        when(userDetailsService.loadUserById(7L)).thenReturn(principal);
+        when(jwtUtil.isTokenValid("token", principal)).thenReturn(true);
+        when(jwtUtil.extractSessionId("token")).thenReturn("revoked");
+        org.mockito.Mockito.doThrow(new CredentialRejectedException("revoked")).when(sessionValidator).validate(7L, "revoked");
+        for (String path : java.util.List.of("/api/public/products", "/api/auth/me")) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+            request.setCookies(new Cookie(AuthCookieService.ACCESS_TOKEN, "token"));
+            MockFilterChain chain = new MockFilterChain(); MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, chain);
+            if (path.startsWith("/api/public/")) assertThat(chain.getRequest()).isSameAs(request);
+            else { assertThat(chain.getRequest()).isNull(); assertThat(response.getStatus()).isEqualTo(401); }
+        }
+    }
+
     private static AppProperties properties() {
         AppProperties properties = new AppProperties();
         properties.getSecurity().getCookies().setSecure(false);

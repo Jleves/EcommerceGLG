@@ -4,7 +4,7 @@ Fecha de preparación: 2026-11-13.
 
 Actualización de acuerdos: 2026-11-18. D01 y D02 definidas a nivel funcional; D03 eliminada al incluir personal autenticado. Esta actualización documental no ejecuta T0 ni las tandas posteriores.
 
-**Estado: T0 COMPLETA (documental), 2026-11-18. T1–T5 pendientes.** El contrato técnico se cierra en §6.1 y los resultados se registran en [resultado-tanda-0.md](resultado-tanda-0.md). No acredita código de métricas implementado, pruebas funcionales aprobadas ni despliegue. Las menciones previas a detalles pendientes en T0 describen la planificación original; §6.1 los resuelve.
+**Estado: T0 COMPLETA (documental) y T1 COMPLETA (backend validado localmente), 2026-11-18. T2–T5 pendientes.** El contrato técnico se cierra en §6.1. Resultados: [T0](resultado-tanda-0.md) y [T1](resultado-tanda-1.md). T1 acredita persistencia e ingestión backend, no instrumentación del navegador, reportes, despliegue ni habilitación de captura. Las menciones previas a detalles pendientes en T0 describen la planificación original; §6.1 los resuelve.
 
 Fuentes: [prompt de planificación](../../../PROMPT_GENERAR_PLAN_IMPLEMENTACION.md), [guía del repositorio](../../../AGENTS.md), [modelo inicial](../../modelo-inicial.md), código inspeccionado y decisiones acordadas con el responsable del proyecto. Las decisiones funcionales de este documento actualizan el alcance de métricas del modelo inicial. Los nombres de componentes nuevos y sus métodos se marcan como propuestos.
 
@@ -467,7 +467,7 @@ No hay decisiones bloqueantes pendientes al cierre documental de T0. Los valores
 | Tanda | Objetivo | Depende de | Estado |
 | --- | --- | --- | --- |
 | T0 | Cerrar diseño técnico y ejemplos de aceptación | Acuerdos de §6 | COMPLETA (documental) |
-| T1 | Persistencia, ingestión y deduplicación | T0 | Planificada |
+| T1 | Persistencia, ingestión y deduplicación | T0 | COMPLETA (backend local; captura apagada) |
 | T2 | Sesiones públicas e instrumentación React | T1 | Planificada |
 | T3 | Reportes, historia de dimensiones y limpieza | T1, contrato cerrado de T0 | Planificada |
 | T4 | Panel administrativo | T2, T3 | Planificada |
@@ -620,14 +620,28 @@ Crear tablas de §5 tras cerrar los contratos técnicos de T0; inyectar reloj pa
 
 ### Criterio de cierre
 
-- [ ] Migraciones y casos de concurrencia ejecutados con MySQL real, sin omisión por falta de Docker.
-- [ ] Permisos, CSRF y deduplicación comprobados.
-- [ ] Regresión relevante del catálogo y autenticación aprobada o incidentes visibles.
-- [ ] Captura aún no habilitada en destino; faltantes y decisiones registrados.
+- [x] Migraciones y casos de concurrencia ejecutados con MySQL real, sin omisión por falta de Docker.
+- [x] Permisos, CSRF y deduplicación comprobados.
+- [x] Regresión relevante del catálogo y autenticación aprobada o incidentes visibles.
+- [x] Captura aún no habilitada en destino; faltantes y decisiones registrados.
 
 ### Resultado de ejecución
 
-**PENDIENTE DE EJECUCIÓN**
+**Estado: COMPLETA, 2026-11-18 — validación local de backend, captura deshabilitada.**
+
+**Cambios realizados:** módulo `metrics`, V15 con once tablas, cookie/confirmación y bootstrap cifrado, ingestión SQL atómica, cuotas, captura aislada de búsquedas, endpoints con CSRF y ajuste acotado de JWT/CORS. Sin implementar T2 ni tandas posteriores.
+
+**Diferencias respecto del plan:** `REQUIRES_NEW` mediante `TransactionTemplate` en otro bean y pool privado, con `READ_COMMITTED` para observar al escritor precedente después del bloqueo. Mismo contrato funcional y arquitectura acordada.
+
+**Tests ejecutados y exitosos:** `mvnw.cmd test`: 701 tests, 0 fallos/errores/omitidos. Empaquetado final con `-Dtest=Metrics*Test,JwtRequestFilterTest,PublicProductHttpTest`: 59 tests, 0 fallos/errores/omitidos y JAR generado. Incluye MySQL 8.4 real para migración, rollback y concurrencia. No sumar ambas cifras como tests únicos.
+
+**Tests fallidos e incidentes:** primer intento con incompatibilidad de identificador H2, visibilidad de cuota bajo REPEATABLE_READ y permiso del trigger de fallo del test; corregidos y revalidados. La suite completa finalizó funcionalmente con éxito, pero Surefire forzó el cierre de su JVM tras 30 segundos; causa no confirmada, pendiente investigar el cierre de recursos. El empaquetado específico posterior terminó normalmente.
+
+**Tests faltantes y riesgos residuales:** ninguna prueba obligatoria T1 pendiente. Navegador/pestañas/transporte real, alta carga y entorno de destino no validados. Limpieza e historia en mutaciones siguen pendientes de T3; mantener captura apagada. Los límites no eliminan abuso ni subregistro.
+
+**Decisiones pendientes descubiertas:** ninguna funcional o arquitectónica. No se habilitó producción.
+
+**Archivos modificados:** módulo backend de métricas, V15, controlador público, seguridad/JWT/validador, enum de errores, pruebas nuevas y de JWT, este plan e [informe detallado de T1](resultado-tanda-1.md), con incidentes y checklist.
 
 ## Tanda T2 — Sesiones e interacciones en React
 
@@ -1028,7 +1042,7 @@ Riesgo o aprendizaje:
 
 Si el comportamiento esperado sigue siendo correcto, corregir la implementación. Si cambiarlo contradice el contrato, registrar una nueva **DECISIÓN PENDIENTE** y detener la parte afectada conforme al prompt de ejecución. No empezar la tanda siguiente automáticamente.
 
-Al ejecutar cada tanda, conservar su planificación y completar debajo: cambios realizados, diferencias, tests/comandos y resultados, incidentes, faltantes, riesgos, decisiones nuevas y estado `COMPLETA`, `PARCIAL` o `BLOQUEADA`. No basta con compilar o tener tests parciales verdes. T0 se ejecutó documentalmente; no se ejecutó implementación productiva. Ver su informe para hallazgos y verificaciones.
+Al ejecutar cada tanda, conservar su planificación y completar debajo: cambios realizados, diferencias, tests/comandos y resultados, incidentes, faltantes, riesgos, decisiones nuevas y estado `COMPLETA`, `PARCIAL` o `BLOQUEADA`. No basta con compilar o tener tests parciales verdes. T0 se ejecutó documentalmente y T1 implementó y verificó el backend localmente, con captura apagada. Ver sus informes para hallazgos y verificaciones.
 
 ## 9. Flujo total acumulado
 
@@ -1037,10 +1051,14 @@ IMPLEMENTADO, comprobado por lectura de código
 Catálogo público → búsquedas/filtros → fichas → carrito → enlace WhatsApp
 Autenticación y roles → administración del catálogo
 
-DISEÑO CERRADO EN T0, todavía sin implementación productiva
+DISEÑO CERRADO EN T0
 Contrato técnico de §6.1 y ejemplos de aceptación documentados
 
-PENDIENTE, objetivo de T1–T5
+IMPLEMENTADO EN T1, validado localmente con captura apagada
+Sesiones y confirmación backend → ingestión atómica → MySQL
+Búsqueda resuelta → captura aislada; JWT público y CSRF verificados
+
+FLUJO COMPLETO, pendiente de integrar y validar en T2–T5
 Sesión de métricas compartida entre pestañas, incluido personal
   → acción deliberada/carga visible correcta
   → evento identificado y reintento acotado
@@ -1060,7 +1078,7 @@ T0 cierra detalles técnicos; T1 crea la base transaccional; T2 instrumenta el p
 
 ### Acuerdos y detalles pendientes
 
-D01: cookie independiente y estado temporal en servidor; sin cookie fiable no medir. D02: servicio backend registra la búsqueda al resolverla, con identidad por envío. D03: eliminada al incluir empleados. T0 cerró coordinación, caducidades, transporte, límites, aislamiento de fallos y rutas públicas en §6.1. Su implementación y validación siguen pendientes en T1–T5.
+D01: cookie independiente y estado temporal en servidor; sin cookie fiable no medir. D02: servicio backend registra la búsqueda al resolverla, con identidad por envío. D03: eliminada al incluir empleados. T0 cerró coordinación, caducidades, transporte, límites, aislamiento de fallos y rutas públicas en §6.1. T1 implementó y validó el backend localmente; la integración restante y validación integral siguen pendientes en T2–T5.
 
 ### Riesgos globales
 

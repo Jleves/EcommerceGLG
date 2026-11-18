@@ -63,7 +63,7 @@ public class SecurityConfig  {
 
         configuration.setAllowedOrigins(List.of("http://localhost:5173"));
         configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
+        configuration.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN", "X-Metrics-Search-Id", "X-Metrics-Occurred-At", "X-Metrics-Session"));
         configuration.setAllowCredentials(true);
 
         // Opcional, pero útil si después querés leer headers específicos desde el front
@@ -121,6 +121,8 @@ public class SecurityConfig  {
                                 "/api/public/products/{id}/related", "/api/public/catalog",
                                 "/api/public/offers").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/public/subscriptions").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/public/metrics/session", "/api/public/metrics/session/confirm",
+                                "/api/public/metrics/activity", "/api/public/metrics/events").permitAll()
                         .requestMatchers("/api/public/**").denyAll()
                         .requestMatchers("/api/admin/subscriptions", "/api/admin/subscriptions/**")
                         .hasAnyRole("ADMIN", "SUPER_ADMIN")

@@ -15,13 +15,13 @@ public class AccessSessionValidator {
     @Transactional(readOnly = true)
     public void validate(Long userId, String sessionId) {
         if (userId == null || sessionId == null || sessionId.isBlank()) {
-            throw new IllegalArgumentException("Access session is required");
+            throw new com.ashenox.starter.security.jwt.CredentialRejectedException("Access session is required");
         }
         var session = sessions.findWithUserById(sessionId)
-                .orElseThrow(() -> new IllegalArgumentException("Invalid access session"));
+                .orElseThrow(() -> new com.ashenox.starter.security.jwt.CredentialRejectedException("Invalid access session"));
         if (!userId.equals(session.getUser().getId()) || !session.getUser().isEnabled()
                 || !session.isActiveAt(Instant.now())) {
-            throw new IllegalArgumentException("Invalid access session");
+            throw new com.ashenox.starter.security.jwt.CredentialRejectedException("Invalid access session");
         }
     }
 }
