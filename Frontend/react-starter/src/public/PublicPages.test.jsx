@@ -1,9 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { StrictMode } from 'react'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRouter } from '../app/AppRouter.jsx'
 import { getPublicCatalog, getPublicProducts, getPublicProduct, getRelatedProducts, getPublicOffers } from './publicService.js'
+
+const instrumentation = vi.hoisted(() => ({
+  sample: vi.fn(), confirmedAt: vi.fn(), viewSession: vi.fn(), touchActivity: vi.fn(), sendEvent: vi.fn(),
+}))
+vi.mock('../metrics/metricsSession.js', () => ({ createMetricsSession: () => instrumentation }))
+vi.mock('../metrics/metricsService.js', async (load) => {
+  const original = await load()
+  return { ...original, metricsService: { ...original.metricsService, sendEvent: instrumentation.sendEvent } }
+})
 
 vi.mock('./publicService.js', () => ({ getPublicCatalog: vi.fn(), getPublicProducts: vi.fn(), getPublicProduct: vi.fn(), getRelatedProducts: vi.fn(), getPublicOffers: vi.fn() }))
 
@@ -11,6 +21,11 @@ const catalog = { categories: [{ id: 3, nombre: 'Materiales', descripcion: 'Ceme
 const product = { id: 7, nombre: 'Cemento Portland', categoriaId: 3, precioReferencia: 1200, disponible: true, primaryThumbnailUrl: null, selectedVariantId: 12 }
 
 function renderRoute(path) { return render(<MemoryRouter initialEntries={[path]}><AppRouter /></MemoryRouter>) }
+
+function HistoryBack() {
+  const navigate = useNavigate()
+  return <button type="button" onClick={() => navigate(-1)}>Volver en historial</button>
+}
 
 describe('catálogo público', () => {
   it('muestra el hijo en navegación y filtro', async () => {
@@ -26,6 +41,7 @@ describe('catálogo público', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
   beforeEach(() => {
     vi.clearAllMocks()
+    instrumentation.sample.mockReturnValue(null)
     localStorage.clear()
     getPublicCatalog.mockResolvedValue(catalog)
     getPublicProducts.mockResolvedValue({ content: [product], page: 0, size: 20, totalElements: 1, totalPages: 1 })
@@ -361,6 +377,107 @@ describe('catálogo público', () => {
     expect(screen.getByRole('textbox', { name: 'Buscar productos o marcas' })).toHaveValue('cal')
   })
 
+  function enableMetrics() {
+    instrumentation.sample.mockImplementation(() => ({ at: Date.now(), deadline: performance.now() + 300_000 }))
+    instrumentation.confirmedAt.mockReturnValue('sesion-confirmada')
+    instrumentation.viewSession.mockResolvedValue('sesion-confirmada')
+  }
+
+  it('identifica cada submit igual una vez y deja paginación e historial sin identidad', async () => {
+    enableMetrics()
+    const user = userEvent.setup()
+    getPublicProducts.mockResolvedValue({ content: [product], page: 0, size: 20, totalElements: 21, totalPages: 2 })
+    render(<StrictMode><MemoryRouter initialEntries={['/catalog?q=cal']}><AppRouter /><HistoryBack /></MemoryRouter></StrictMode>)
+    const button = screen.getByRole('button', { name: 'Buscar', exact: true })
+    await screen.findByText('21 resultados')
+    expect(getPublicProducts.mock.calls.every(([, options]) => !options.searchAction)).toBe(true)
+    const directRequests = getPublicProducts.mock.calls.length
+    await user.click(button)
+    await waitFor(() => expect(getPublicProducts.mock.lastCall[1].searchAction).toBeTruthy())
+    const first = getPublicProducts.mock.lastCall[1].searchAction
+    await user.click(button)
+    await waitFor(() => expect(getPublicProducts.mock.lastCall[1].searchAction?.id).not.toBe(first.id))
+    const second = getPublicProducts.mock.lastCall[1].searchAction
+    expect(second).toMatchObject({ sessionRef: first.sessionRef })
+    expect(getPublicProducts.mock.calls.slice(directRequests).every(([, options]) => options.searchAction)).toBe(true)
+    expect(new Set(getPublicProducts.mock.calls.flatMap(([, { searchAction }]) => searchAction?.id ?? [])).size).toBe(2)
+    await user.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    await waitFor(() => expect(getPublicProducts.mock.lastCall[0].page).toBe(1))
+    expect(getPublicProducts.mock.lastCall[1].searchAction).toBeUndefined()
+    await user.click(screen.getByRole('button', { name: 'Volver en historial' }))
+    await waitFor(() => expect(getPublicProducts.mock.lastCall[0].page).toBe(0))
+    expect(getPublicProducts.mock.lastCall[1].searchAction).toBeUndefined()
+  })
+
+  it('cancela una búsqueda en tránsito y descarta su respuesta obsoleta', async () => {
+    enableMetrics()
+    const user = userEvent.setup()
+    let finishPrevious
+    getPublicProducts.mockImplementation(async ({ q }) => {
+      if (q === 'anterior') return new Promise((resolve) => { finishPrevious = resolve })
+      return { content: [], totalElements: 0, totalPages: 0 }
+    })
+    renderRoute('/catalog')
+    const input = screen.getByRole('textbox', { name: 'Buscar productos o marcas' })
+    const button = screen.getByRole('button', { name: 'Buscar', exact: true })
+    await user.type(input, 'anterior')
+    await user.click(button)
+    await waitFor(() => expect(getPublicProducts.mock.lastCall[0].q).toBe('anterior'))
+    const previous = getPublicProducts.mock.lastCall[1]
+    await user.clear(input)
+    await user.type(input, 'nueva')
+    await user.click(button)
+    expect(await screen.findByText(/No encontramos productos/)).toBeVisible()
+    expect(previous.signal.aborted).toBe(true)
+    await act(async () => finishPrevious({ content: [product], totalElements: 1, totalPages: 1 }))
+    expect(screen.getByText(/No encontramos productos/)).toBeVisible()
+    expect(getPublicProducts.mock.lastCall[1].searchAction.id).not.toBe(previous.searchAction.id)
+    expect(instrumentation.sendEvent).not.toHaveBeenCalled()
+  })
+
+  it('mide una ficha visible bajo StrictMode y excluye variante, relacionados y errores', async () => {
+    enableMetrics()
+    const user = userEvent.setup()
+    getRelatedProducts.mockResolvedValue({ content: [{ ...product, id: 20, nombre: 'Relacionado' }] })
+    render(<StrictMode><MemoryRouter initialEntries={['/products/7']}><AppRouter /></MemoryRouter></StrictMode>)
+    await screen.findByRole('heading', { name: 'Cemento Portland' })
+    await waitFor(() => expect(instrumentation.sendEvent).toHaveBeenCalledTimes(1))
+    await user.click(screen.getByRole('radio', { name: /Blanco/ }))
+    expect(instrumentation.sendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'PRODUCT_VIEW', productId: 7 }), expect.anything())
+    expect(instrumentation.sendEvent).toHaveBeenCalledTimes(1)
+    getPublicProduct.mockRejectedValue(new Error('No existe'))
+    await user.click(screen.getByRole('link', { name: /Relacionado/ }))
+    expect(await screen.findByRole('heading', { name: 'Producto no disponible' })).toBeVisible()
+    expect(instrumentation.sendEvent).toHaveBeenCalledTimes(1)
+  })
+
+  it('mide un destino vacío y válido cuando se muestra, y omite filtro inválido o carga fallida', async () => {
+    enableMetrics()
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    try {
+      getPublicProducts.mockResolvedValue({ content: [], totalElements: 0, totalPages: 0 })
+      const first = renderRoute('/catalog?categoriaId=3&subcategoriaId=11')
+      await screen.findByText(/No encontramos productos/)
+      expect(instrumentation.sendEvent).not.toHaveBeenCalled()
+      visibility.mockReturnValue('visible')
+      fireEvent(document, new Event('visibilitychange'))
+      await waitFor(() => expect(instrumentation.sendEvent).toHaveBeenCalledTimes(1))
+      expect(instrumentation.sendEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'CATEGORY_VIEW', categoryId: 3, subcategoryId: 11 }), expect.anything(),
+      )
+      first.unmount()
+      const invalid = renderRoute('/catalog?categoriaId=4&subcategoriaId=11')
+      await screen.findByText(/No encontramos productos/)
+      invalid.unmount()
+      getPublicProducts.mockRejectedValue(new Error('Sin respuesta'))
+      renderRoute('/catalog?categoriaId=3')
+      await screen.findByText(/No pudimos cargar los productos/)
+      expect(instrumentation.sendEvent).toHaveBeenCalledTimes(1)
+    } finally {
+      visibility.mockRestore()
+    }
+  })
+
   it('explica cuándo la búsqueda no encuentra productos', async () => {
     getPublicProducts.mockResolvedValue({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 })
     renderRoute('/catalog?q=sin-coincidencias')
@@ -415,6 +532,7 @@ describe('catálogo público', () => {
   })
 
   it('envía desde el carrito el SKU y la presentación vigentes', async () => {
+    enableMetrics()
     const user = userEvent.setup()
     const popup = { location: { href: '' }, close: vi.fn() }
     vi.stubGlobal('open', vi.fn(() => popup))
@@ -425,9 +543,11 @@ describe('catálogo público', () => {
     await user.click(await within(screen.getByRole('dialog', { name: 'Mi carrito' })).findByRole('button', { name: 'Pedir presupuesto' }))
     await waitFor(() => expect(popup.location.href).toContain('https://wa.me/5492984400705?text='))
     expect(new URL(popup.location.href).searchParams.get('text')).toBe('Hola, quisiera pedir un presupuesto:\n\nProducto: Cemento actualizado\nPresentación: Peso 50 kg\nCantidad: 1 unidad\nCódigo: CEM-50')
+    expect(instrumentation.sendEvent).not.toHaveBeenCalled()
   })
 
   it('envía desde el detalle una ficha sin código ni opción interna si faltan', async () => {
+    enableMetrics()
     const user = userEvent.setup()
     const popup = { location: { href: '' }, close: vi.fn() }
     vi.stubGlobal('open', vi.fn(() => popup))
@@ -437,6 +557,7 @@ describe('catálogo público', () => {
     await user.click(screen.getByRole('button', { name: 'Pedir presupuesto' }))
     await waitFor(() => expect(popup.location.href).toContain('https://wa.me/5492984400705?text='))
     expect(new URL(popup.location.href).searchParams.get('text')).toBe('Hola, quisiera pedir un presupuesto:\n\nProducto: Cemento actualizado\nCantidad: 1 unidad')
+    expect(instrumentation.sendEvent).toHaveBeenCalledTimes(1)
   })
 
   it('marca una variante retirada y permite reintentar después de un fallo de red', async () => {

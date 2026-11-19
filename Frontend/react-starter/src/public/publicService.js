@@ -7,7 +7,7 @@ export function getPublicCatalog({ signal } = {}) {
   return apiRequest(ENDPOINTS.PUBLIC.CATALOG, { ...publicOptions, signal })
 }
 
-export function getPublicProducts(params = {}, { signal } = {}) {
+export function getPublicProducts(params = {}, { signal, searchAction } = {}) {
   const query = new URLSearchParams()
   query.set('page', String(params.page ?? 0))
   query.set('size', String(params.size ?? 20))
@@ -16,7 +16,12 @@ export function getPublicProducts(params = {}, { signal } = {}) {
   if (params.subcategoriaId) query.set('subcategoriaId', params.subcategoriaId)
   if (params.marca) query.set('marca', params.marca)
   for (const attribute of params.atributos ?? []) query.append('atributo', attribute)
-  return apiRequest(`${ENDPOINTS.PUBLIC.PRODUCTS}?${query}`, { ...publicOptions, signal })
+  const headers = searchAction && {
+    'X-Metrics-Search-Id': searchAction.id,
+    'X-Metrics-Occurred-At': searchAction.occurredAt,
+    'X-Metrics-Session': searchAction.sessionRef,
+  }
+  return apiRequest(`${ENDPOINTS.PUBLIC.PRODUCTS}?${query}`, { ...publicOptions, signal, ...(headers && { headers }) })
 }
 
 export function getPublicOffers(page = 0, size = 20, { signal } = {}) {

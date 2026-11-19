@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { IconPackage } from '@tabler/icons-react'
+import { useMetricsView } from '../metrics/useMetrics.js'
 import { ProductCard } from './ProductCard.jsx'
 import { formatPrice } from './formatPrice.js'
 import { getPublicProduct, getRelatedProducts } from './publicService.js'
@@ -11,20 +12,25 @@ import { whatsappNumber } from './publicConfig.js'
 export function ProductDetailPage() {
   const { id } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [state, setState] = useState({ loading: true, product: null, related: [], error: null })
+  const [loaded, setLoaded] = useState(null)
   const [photoIndex, setPhotoIndex] = useState(0)
   const [imageFailed, setImageFailed] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [feedback, setFeedback] = useState('')
   const [quoting, setQuoting] = useState(false)
   const { add } = useCart()
+  const state = loaded?.id === id ? loaded : { loading: true, product: null, related: [], error: null }
   useEffect(() => {
     const controller = new AbortController()
-    setState({ loading: true, product: null, related: [], error: null })
     Promise.all([getPublicProduct(id, { signal: controller.signal }),
       getRelatedProducts(id, { signal: controller.signal }).catch(() => ({ content: [] }))]).then(
-      ([product, related]) => { setState({ loading: false, product, related: related.content, error: null }); setPhotoIndex(Math.max(0, product.images.findIndex((image) => image.primary))); setImageFailed(false) },
-      (error) => { if (error.name !== 'AbortError') setState({ loading: false, product: null, related: [], error }) },
+      ([product, related]) => {
+        if (controller.signal.aborted) return
+        setLoaded({ id, product, related: related.content, error: null })
+        setPhotoIndex(Math.max(0, product.images.findIndex((image) => image.primary)))
+        setImageFailed(false)
+      },
+      (error) => { if (!controller.signal.aborted) setLoaded({ id, product: null, related: [], error }) },
     )
     return () => controller.abort()
   }, [id])
@@ -33,6 +39,7 @@ export function ProductDetailPage() {
   const selected = product?.variantes.find((variant) => String(variant.id) === requestedVariant)
     ?? product?.variantes.find((variant) => variant.id === product.selectedVariantId)
   const photo = product?.images[photoIndex]
+  useMetricsView(`product:${id}`, Boolean(product && selected), product?.id)
 
   function addToCart() {
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 9999) return

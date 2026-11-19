@@ -8,6 +8,10 @@ export const ENDPOINTS = Object.freeze({
     PRODUCT: (id) => `/api/public/products/${encodeURIComponent(id)}`,
     RELATED: (id) => `/api/public/products/${encodeURIComponent(id)}/related`,
     SUBSCRIPTIONS: '/api/public/subscriptions',
+    METRICS_SESSION: '/api/public/metrics/session',
+    METRICS_CONFIRM: '/api/public/metrics/session/confirm',
+    METRICS_ACTIVITY: '/api/public/metrics/activity',
+    METRICS_EVENTS: '/api/public/metrics/events',
   }),
   ADMIN: Object.freeze({
     SUBSCRIPTIONS: '/api/admin/subscriptions',

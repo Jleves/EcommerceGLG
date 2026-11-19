@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { IconSearch } from '@tabler/icons-react'
+import { MetricsProvider } from '../metrics/MetricsProvider.jsx'
+import { useMetrics } from '../metrics/useMetrics.js'
 import headerLogo from '../assets/glg-logo-black.png'
 import footerLogo from '../assets/glg-logo-white.png'
 import { whatsappNumber } from './publicConfig.js'
@@ -12,10 +14,21 @@ import { CartPanel } from './CartPanel.jsx'
 import './public.css'
 
 export function PublicLayout() {
+  return <MetricsProvider><PublicSite /></MetricsProvider>
+}
+
+function PublicSite() {
   const navigate = useNavigate()
   const location = useLocation()
+  const metrics = useMetrics()
   const [catalog, setCatalog] = useState({ loading: true, data: null, error: null })
   const [query, setQuery] = useState('')
+  const pendingSearch = useRef(null)
+
+  useEffect(() => {
+    const submission = pendingSearch.current
+    if (submission?.locationKey && submission.locationKey !== location.key) pendingSearch.current = null
+  }, [location.key])
 
   useEffect(() => {
     setQuery(location.pathname === '/catalog' ? new URLSearchParams(location.search).get('q') ?? '' : '')
@@ -33,7 +46,9 @@ export function PublicLayout() {
   function search(event) {
     event.preventDefault()
     const term = query.trim()
-    navigate(term ? `/catalog?q=${encodeURIComponent(term)}` : '/catalog')
+    const search = term ? `?q=${encodeURIComponent(term)}` : ''
+    pendingSearch.current = term ? { ...metrics.startSearch(search), originKey: location.key } : null
+    navigate(`/catalog${search}`)
   }
 
   return (
@@ -53,7 +68,7 @@ export function PublicLayout() {
         </div>
         <DesktopCategoryNavigation catalog={catalog} showAbout={aboutPagePublished} />
       </header>
-      <main id="contenido"><Outlet context={{ catalog }} /></main>
+      <main id="contenido"><Outlet context={{ catalog, pendingSearch }} /></main>
       <footer className="site-footer">
         <div className="footer-grid public-container">
           <div><Link className="footer-logo" to="/"><img src={footerLogo} alt="GLG Corralón Construcciones" /></Link><p>General Roca para el Alto Valle</p><span>Materiales para hacer realidad tus proyectos.</span></div>

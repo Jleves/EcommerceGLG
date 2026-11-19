@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
+import { deliver } from '../metrics/metricsService.js'
+import { useMetricsView } from '../metrics/useMetrics.js'
 import { ProductCard } from './ProductCard.jsx'
 import { getPublicProducts } from './publicService.js'
 
 export function CatalogPage() {
-  const { catalog } = useOutletContext()
+  const { catalog, pendingSearch } = useOutletContext()
+  const { key: locationKey, search } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const categoriaId = searchParams.get('categoriaId') ?? ''
   const subcategoriaId = searchParams.get('subcategoriaId') ?? ''
@@ -12,24 +15,37 @@ export function CatalogPage() {
   const atributos = searchParams.getAll('atributo')
   const rawPage = searchParams.get('page')
   const page = rawPage && /^\d+$/.test(rawPage) ? Number(rawPage) : 0
-  const [result, setResult] = useState({ loading: true, data: null, error: null })
+  const [loaded, setLoaded] = useState(null)
   const key = searchParams.toString()
+  const result = loaded?.key === key && loaded.locationKey === locationKey
+    ? loaded : { loading: true, data: null, error: null }
 
   useEffect(() => {
     const controller = new AbortController()
-    setResult({ loading: true, data: null, error: null })
+    const { signal } = controller
     const params = new URLSearchParams(key)
     const rawPage = params.get('page')
     const requestPage = rawPage && /^\d+$/.test(rawPage) ? Number(rawPage) : 0
-    getPublicProducts({ page: requestPage, q: params.get('q')?.trim() ?? '',
+    const filters = { page: requestPage, q: params.get('q')?.trim() ?? '',
       categoriaId: params.get('categoriaId') ?? '', subcategoriaId: params.get('subcategoriaId') ?? '',
-      marca: params.get('marca') ?? '',
-      atributos: params.getAll('atributo') }, { signal: controller.signal }).then(
-      (data) => setResult({ loading: false, data, error: null }),
-      (error) => { if (error.name !== 'AbortError') setResult({ loading: false, data: null, error }) },
+      marca: params.get('marca') ?? '', atributos: params.getAll('atributo') }
+    // A submit is bound only when its destination navigation commits, including a push of the same URL.
+    const action = pendingSearch?.current
+    const deliberate = action?.search === search && action.originKey !== locationKey
+      && (!action.locationKey || action.locationKey === locationKey)
+    if (deliberate) action.locationKey = locationKey
+    const request = deliberate
+      ? deliver((signal) => {
+        const searchAction = action.headers()
+        return getPublicProducts(filters, { signal, ...(searchAction && { searchAction }) })
+      }, { deadline: action.deadline, timeout: 15_000, signal })
+      : getPublicProducts(filters, { signal })
+    request.then(
+      (data) => { if (!signal.aborted) setLoaded({ key, locationKey, data, error: null }) },
+      (error) => { if (!signal.aborted) setLoaded({ key, locationKey, data: null, error }) },
     )
     return () => controller.abort()
-  }, [key])
+  }, [key, locationKey, search, pendingSearch])
 
   function updateParams(changes) {
     const next = new URLSearchParams(searchParams)
@@ -51,8 +67,17 @@ export function CatalogPage() {
   }
 
   const categories = catalog.data?.categories ?? []
-  const subcategories = (catalog.data?.subcategories ?? []).filter((subcategory) => String(subcategory.categoriaId) === categoriaId)
+  const allSubcategories = catalog.data?.subcategories ?? []
+  const subcategories = allSubcategories.filter((subcategory) => String(subcategory.categoriaId) === categoriaId)
   const selectedNode = subcategories.find((item) => String(item.id) === subcategoriaId)
+  const category = categories.find((item) => String(item.id) === categoriaId)
+  const node = subcategoriaId && (categoriaId ? selectedNode : allSubcategories.find((item) => String(item.id) === subcategoriaId))
+  const validDestination = (!categoriaId || category) && (subcategoriaId ? node : category)
+  useMetricsView(
+    categoriaId || subcategoriaId ? `category:${categoriaId}/${subcategoriaId}` : null,
+    Boolean(result.data && validDestination),
+    null, category?.id, node?.id,
+  )
   const rootId = selectedNode ? String(selectedNode.subcategoriaPadreId ?? selectedNode.id) : ''
   const childId = selectedNode?.subcategoriaPadreId != null ? subcategoriaId : ''
   const facets = catalog.data?.facets ?? []

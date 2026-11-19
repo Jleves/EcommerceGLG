@@ -731,7 +731,21 @@ Cookie compartida de métricas y estado temporal en servidor según D01; comunic
 
 ### Resultado de ejecución
 
-**PENDIENTE DE EJECUCIÓN**
+**Estado** COMPLETA · 2026-11-18. Validación local de T2.
+
+**Cambios realizados** React coordina sesiones públicas y actividad con Web Locks y cookie confirmada. Registra vistas válidas de ficha y catálogo con reintentos en memoria y envía búsquedas deliberadas con identidad estable a los endpoints de T1.
+
+**Diferencias respecto del plan** La validación del destino se apoya en el catálogo público porque una lista vacía también puede corresponder a un filtro inexistente. El error HTTP existente aporta el reloj para futuras acciones si el primer instante resulta inválido.
+
+**Tests ejecutados y exitosos** 402 pruebas de React en 43 archivos con `npm test -- --maxWorkers=2`. Lint y build exitosos. `MetricsBrowserIT` pasó en Edge, Firefox y WebKit con MySQL 8.4 aislado. Se verificaron dos pestañas, recuperación poscommit, agregados, continuidad al autenticar y regresión de búsqueda, carrito y WhatsApp.
+
+**Tests fallidos e incidentes** La corrida concurrente con workers predeterminados agotó tiempo en pruebas administrativas que pasaron con dos workers. Se corrigió una consulta extra al repetir el mismo término y se ajustó el ejecutor de navegador para observar los reintentos y las cabeceras.
+
+**Tests faltantes y riesgos residuales** La visibilidad se probó con una transición controlada. El comportamiento con suspensión del sistema, HTTPS y proxy de destino quedan para T5. Los cierres y la conectividad intermitente pueden causar subregistro.
+
+**Decisiones pendientes descubiertas** Ninguna. Durante T2 la captura se habilitó únicamente en las bases de prueba.
+
+**Archivos modificados** Módulo React de métricas, páginas públicas, cliente HTTP, pruebas React, ejecutor de navegador con Spring y MySQL, y documentación de T2. El [informe de ejecución de T2](resultado-tanda-2.md) incluye los incidentes y el checklist de cierre.
 
 ## Tanda T3 — Reportes, dimensiones históricas y conservación
 

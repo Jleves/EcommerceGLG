@@ -56,8 +56,12 @@ async function parseResponse(response, responseType) {
   }
 }
 
+export function readCsrfToken() {
+  return readCookie('XSRF-TOKEN')
+}
+
 export async function ensureCsrfToken({ force = false } = {}) {
-  const currentToken = readCookie('XSRF-TOKEN')
+  const currentToken = readCsrfToken()
   if (currentToken && !force) return currentToken
   if (csrfRequest) return csrfRequest
 
@@ -71,7 +75,7 @@ export async function ensureCsrfToken({ force = false } = {}) {
         const data = await parseResponse(response, 'auto')
         throw new ApiClientError({ status: response.status, data })
       }
-      return readCookie('XSRF-TOKEN')
+      return readCsrfToken()
     })
     .finally(() => {
       csrfRequest = null
