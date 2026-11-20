@@ -23,10 +23,53 @@ import static org.mockito.Mockito.*;
 @ActiveProfiles("test")
 @TestPropertySource(properties="spring.datasource.url=jdbc:h2:mem:metricshttp;DB_CLOSE_DELAY=-1;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
 class MetricsHttpTest {
+    private static final String SUMMARY = "/api/admin/metrics/summary";
     @Autowired MockMvc mvc;
     @MockitoBean MetricsSessionService sessions;
     @MockitoBean MetricsIngestionService ingestion;
     @MockitoBean com.ashenox.starter.security.jwt.JWTUtil jwt;
+    @Test void reportRejectsAnonymousUsersAndInvalidCredentials() throws Exception {
+        when(jwt.extractUserId("expired")).thenThrow(mock(io.jsonwebtoken.ExpiredJwtException.class));
+        when(jwt.extractUserId("invalid")).thenThrow(new io.jsonwebtoken.JwtException("test"));
+        mvc.perform(get(SUMMARY)).andExpect(status().isUnauthorized());
+        mvc.perform(get(SUMMARY).with(user("employee").roles("USER")))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.searches").doesNotExist());
+        for (String token : java.util.List.of("expired", "invalid")) {
+            mvc.perform(get(SUMMARY).cookie(new jakarta.servlet.http.Cookie(
+                            com.ashenox.starter.auth.cookie.AuthCookieService.ACCESS_TOKEN, token)))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.totals").doesNotExist());
+        }
+    }
+
+    @Test void administratorsReceiveAnUncacheableSummaryWithExplicitEmptyCoverage() throws Exception {
+        for (String role : java.util.List.of("ADMIN", "SUPER_ADMIN")) {
+            mvc.perform(get(SUMMARY).with(user("admin").roles(role)))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.zone").value("America/Buenos_Aires"))
+                    .andExpect(jsonPath("$.captureStartedAt").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.retainedFrom").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.effectiveRange").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.totals.sessions").value(0))
+                    .andExpect(jsonPath("$.hours.length()").value(24))
+                    .andExpect(jsonPath("$.weekdays.length()").value(7))
+                    .andExpect(jsonPath("$.sessionRef").doesNotExist());
+        }
+    }
+
+    @Test void reportRejectsInvalidPeriodsAndHierarchy() throws Exception {
+        mvc.perform(get(SUMMARY).with(user("admin").roles("ADMIN")).param("from", "2024-01-13"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("METRICS_INVALID"));
+        mvc.perform(get(SUMMARY).with(user("admin").roles("ADMIN")).param("from", "2024-02-30").param("to", "2024-03-01"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("METRICS_INVALID"));
+        mvc.perform(get(SUMMARY).with(user("admin").roles("ADMIN")).param("subcategoryId", "42"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("METRICS_INVALID"));
+        mvc.perform(get(SUMMARY).with(user("admin").roles("ADMIN")).param("categoryId", "42"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("METRICS_INVALID"));
+        mvc.perform(get(SUMMARY).with(user("admin").roles("ADMIN")).param("categoryId", ""))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("METRICS_INVALID"));
+    }
+
     @Test void expiredAuthenticationDoesNotBypassCsrf() throws Exception {
         when(jwt.extractUserId("expired")).thenThrow(mock(io.jsonwebtoken.ExpiredJwtException.class));
         mvc.perform(post("/api/public/metrics/events").cookie(new jakarta.servlet.http.Cookie(com.ashenox.starter.auth.cookie.AuthCookieService.ACCESS_TOKEN,"expired"))

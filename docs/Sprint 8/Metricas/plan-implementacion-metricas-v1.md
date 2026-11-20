@@ -4,7 +4,9 @@ Fecha de preparación: 2026-11-13.
 
 Actualización de acuerdos: 2026-11-18. D01 y D02 definidas a nivel funcional; D03 eliminada al incluir personal autenticado. Esta actualización documental no ejecuta T0 ni las tandas posteriores.
 
-**Estado: T0 COMPLETA (documental) y T1 COMPLETA (backend validado localmente), 2026-11-18. T2–T5 pendientes.** El contrato técnico se cierra en §6.1. Resultados: [T0](resultado-tanda-0.md) y [T1](resultado-tanda-1.md). T1 acredita persistencia e ingestión backend, no instrumentación del navegador, reportes, despliegue ni habilitación de captura. Las menciones previas a detalles pendientes en T0 describen la planificación original; §6.1 los resuelve.
+**Estado de T3** COMPLETA desde el 2026-11-20, con validación local de backend y MySQL. [Informe de T3](resultado-tanda-3.md)
+
+**Registro al cierre de T1** T0 y T1 se completaron el 2026-11-18. El contrato técnico se cierra en §6.1. La validación de T1 abarcó persistencia e ingestión de backend. Las menciones a detalles pendientes en T0 describen la planificación original y se resuelven en §6.1. [Resultado de T0](resultado-tanda-0.md) · [Resultado de T1](resultado-tanda-1.md)
 
 Fuentes: [prompt de planificación](../../../PROMPT_GENERAR_PLAN_IMPLEMENTACION.md), [guía del repositorio](../../../AGENTS.md), [modelo inicial](../../modelo-inicial.md), código inspeccionado y decisiones acordadas con el responsable del proyecto. Las decisiones funcionales de este documento actualizan el alcance de métricas del modelo inicial. Los nombres de componentes nuevos y sus métodos se marcan como propuestos.
 
@@ -469,7 +471,7 @@ No hay decisiones bloqueantes pendientes al cierre documental de T0. Los valores
 | T0 | Cerrar diseño técnico y ejemplos de aceptación | Acuerdos de §6 | COMPLETA (documental) |
 | T1 | Persistencia, ingestión y deduplicación | T0 | COMPLETA (backend local; captura apagada) |
 | T2 | Sesiones públicas e instrumentación React | T1 | Planificada |
-| T3 | Reportes, historia de dimensiones y limpieza | T1, contrato cerrado de T0 | Planificada |
+| T3 | Reportes, historia de dimensiones y limpieza | T1, contrato cerrado de T0 | COMPLETA (backend local) |
 | T4 | Panel administrativo | T2, T3 | Planificada |
 | T5 | Validación integral y preparación operativa | T4 | Planificada |
 
@@ -841,7 +843,15 @@ Completar índices si los planes de consulta lo justifican. Limpieza por fecha d
 
 ### Resultado de ejecución
 
-**PENDIENTE DE EJECUCIÓN**
+**Estado** COMPLETA · 2026-11-20, con validación local de backend y MySQL 8.4.
+
+**Cambios realizados** Reporte administrativo con cobertura, totales, rankings y distribuciones. Sincronización transaccional de nombres y rutas históricas, limpieza por lotes y migración V16 de índices.
+
+**Verificación** La suite completa ejecutó 721 pruebas y registró una aserción de `EXPLAIN` demasiado estricta y un cierre forzado de Surefire. Tras ajustar la aserción, el empaquetado dirigido pasó 89 pruebas y generó el JAR. Incluyó permisos, reportes, historia y retención concurrente en MySQL.
+
+**Riesgos y decisiones** Se confirmó la semántica de `retainedFrom` y el uso de bloqueos compartidos breves en captura. La carga real, la ejecución programada en el entorno de destino y la activación de captura corresponden a T5. La investigación del cierre de Surefire en la suite completa queda abierta.
+
+[Informe de ejecución de T3](resultado-tanda-3.md) con el registro técnico, incidentes, pruebas y checklist.
 
 ## Tanda T4 — Panel administrativo
 

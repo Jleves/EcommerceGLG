@@ -48,8 +48,10 @@ Con ese contexto mínimo:
 
 1. verificá que las precondiciones de la tanda continúen siendo válidas;
 2. verificá que el código actual sea compatible con lo indicado por el plan;
-3. identificá los componentes que realmente necesitan modificación;
+3. identificá los componentes que necesitás agregar o modificar;
 4. identificá los tests directamente relacionados.
+
+Tomá como referencia el estado inicial del árbol de trabajo e identificá los cambios previos en los archivos involucrados para poder atribuir el diff final a la tanda.
 
 Informá brevemente:
 
@@ -63,7 +65,7 @@ Qué cambios relacionados pertenecen a otras tandas y NO se realizarán ahora.
 
 ## Archivos previstos
 
-Qué archivos/clases probablemente serán modificados y por qué.
+Indicá qué archivos, clases o módulos prevés agregar y cuáles prevés modificar. Explicá brevemente por qué.
 
 ## Contexto adicional requerido
 
@@ -82,6 +84,8 @@ Realizá los cambios necesarios respetando:
 * alcance de la tanda.
 
 Evitá refactors no relacionados.
+
+Si necesitás agregar una clase o módulo que el plan no mencionaba, registrá en `Diferencias respecto del plan` qué requisito de la tanda lo hizo necesario y por qué conviene crearlo. Seguí si el cambio entra en el alcance y respeta la arquitectura y las decisiones vigentes. Si requiere cambiar alguno de esos puntos, detené la parte afectada y marcala como `DECISIÓN PENDIENTE`.
 
 Si un refactor adicional resulta imprescindible para implementar correctamente la tanda, documentá:
 
@@ -265,6 +269,20 @@ Debe quedar registrado:
 
 ...
 
+**Registro técnico de cambios**
+
+Agrupá por flujo o capa las clases y módulos agregados o modificados. Incluí los métodos y funciones principales que se agregaron o modificaron, los DTOs, los servicios, los controladores, los handlers de errores y las piezas de seguridad que correspondan. Agrupá los cambios mecánicos que compartan motivo e identificá los archivos o símbolos afectados.
+
+Para cada entrada indicá si fue agregada o modificada, su ruta y los símbolos relevantes, qué tarea cumple, qué necesidad motivó el cambio y de qué depende directamente. Mencioná quién usa el componente cuando ayude a seguir el flujo. Para una modificación, describí el cambio de comportamiento o de contrato cuando corresponda.
+
+Si cambió una `SecurityFilterChain`, un filtro JWT u otra pieza de seguridad, identificá las rutas o solicitudes afectadas. Explicá qué cambió en las reglas de acceso o en la ejecución y el orden de los filtros, según corresponda. Identificá la prueba que verifica el comportamiento o registrá el escenario en `Tests faltantes`.
+
+Para cada cambio de diseño relevante, nombrá el principio SOLID que aplique y citá un ejemplo del código que muestre cómo se respeta o qué deuda queda. Si evaluás un patrón, indicá qué problema concreto resolvería y si se justifica ahora. Si conviene aplazarlo, indicá qué necesidad observable de extensión o escala justificaría reconsiderarlo. Implementalo solo si corresponde al alcance de la tanda.
+
+**Volumen del cambio**
+
+Antes de redactar el resultado, contá las líneas agregadas y eliminadas en el diff de la tanda, incluidos los archivos nuevos. Excluí los cambios previos ajenos y el propio resultado. Mostrá el desglose por código de aplicación, pruebas y documentación. Si se tocaron configuraciones o migraciones, informalas en un grupo adicional.
+
 **Tests ejecutados**
 
 ...
@@ -301,7 +319,7 @@ Debe quedar registrado:
 
 # 9. Cierre de tanda
 
-Antes de finalizar, compará el resultado con el criterio de finalización definido en el plan.
+Antes de finalizar, compará el resultado con el criterio de finalización definido en el plan. Contrastá también el registro técnico con el diff de la tanda, incluidos los archivos nuevos y excluidos los cambios previos ajenos.
 
 Presentá un checklist:
 
@@ -334,6 +352,6 @@ Entregar un resumen corto indicando:
 * qué incidentes aparecieron;
 * qué quedó sin probar;
 * qué riesgos permanecen;
-* qué debería revisar el responsable humano antes de aprobar la siguiente tanda.
+* qué cambios debería revisar primero el responsable humano antes de aprobar la siguiente tanda, por su impacto en el comportamiento o por su dificultad de revisión.
 
 La siguiente tanda solamente se ejecutará después de aprobación explícita.

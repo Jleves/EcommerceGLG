@@ -6,6 +6,8 @@ import com.ashenox.starter.catalog.category.model.Category;
 import com.ashenox.starter.catalog.category.repository.CategoryRepository;
 import com.ashenox.starter.catalog.category.service.CategoryConflictException;
 import com.ashenox.starter.catalog.category.service.CategoryServiceImpl;
+import com.ashenox.starter.metrics.service.MetricsDimensionService;
+import com.ashenox.starter.metrics.service.MetricsDimensionService.EntityType;
 import com.ashenox.starter.shared.error.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +27,8 @@ class CategoryServiceTest {
     private final CategoryRepository repository = mock(CategoryRepository.class);
     private final com.ashenox.starter.catalog.subcategory.repository.SubcategoryRepository subcategories = mock(com.ashenox.starter.catalog.subcategory.repository.SubcategoryRepository.class);
     private final com.ashenox.starter.catalog.product.repository.ProductRepository products = mock(com.ashenox.starter.catalog.product.repository.ProductRepository.class);
-    private final CategoryServiceImpl service = new CategoryServiceImpl(repository, subcategories, products);
+    private final MetricsDimensionService dimensions = mock(MetricsDimensionService.class);
+    private final CategoryServiceImpl service = new CategoryServiceImpl(repository, subcategories, products, dimensions);
 
     @Test
     void createsActiveCategoryWithTrimmedNameAndNormalizedKey() {
@@ -67,7 +70,7 @@ class CategoryServiceTest {
     void updatesOwnNameWithoutConflictAndPreservesInactiveState() {
         Category existing = category(7L, "Cemento", false);
         existing.setDescripcion("Anterior");
-        when(repository.findById(7L)).thenReturn(Optional.of(existing));
+        when(repository.lockById(7L)).thenReturn(Optional.of(existing));
         when(repository.saveAndFlush(existing)).thenReturn(existing);
 
         var response = service.update(7L, new UpdateCategoryRequest("  CEMENTO  ", null, "new-icon"));
@@ -78,12 +81,13 @@ class CategoryServiceTest {
         assertThat(response.icono()).isEqualTo("new-icon");
         assertThat(response.activo()).isFalse();
         assertThat(existing.getNombreNormalizado()).isEqualTo("cemento");
+        verify(dimensions).syncName(EntityType.CATEGORY, 7L, "CEMENTO");
     }
 
     @Test
     void rejectsAnotherCategoryNameWithoutChangingTarget() {
         Category target = category(7L, "Arena", true);
-        when(repository.findById(7L)).thenReturn(Optional.of(target));
+        when(repository.lockById(7L)).thenReturn(Optional.of(target));
         when(repository.existsByNombreNormalizadoAndIdNot("cemento", 7L)).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(7L, new UpdateCategoryRequest("  CEMENTO ", "Nueva", "icon")))

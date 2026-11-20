@@ -7,6 +7,8 @@ import com.ashenox.starter.catalog.category.model.Category;
 import com.ashenox.starter.catalog.category.repository.CategoryRepository;
 import com.ashenox.starter.catalog.subcategory.repository.SubcategoryRepository;
 import com.ashenox.starter.catalog.product.repository.ProductRepository;
+import com.ashenox.starter.metrics.service.MetricsDimensionService;
+import com.ashenox.starter.metrics.service.MetricsDimensionService.EntityType;
 import com.ashenox.starter.shared.error.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final CategoryRepository categoryRepository;
     private final SubcategoryRepository subcategories;
     private final ProductRepository products;
+    private final MetricsDimensionService metricsDimensions;
 
     @Override
     @Transactional
@@ -45,7 +48,7 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional
     public CategoryResponse update(Long id, UpdateCategoryRequest request) {
-        Category category = categoryRepository.findById(id)
+        Category category = categoryRepository.lockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("La categoría solicitada no existe."));
         String nombre = request.nombre().strip();
         String nombreNormalizado = nombre.toLowerCase(Locale.ROOT);
@@ -53,11 +56,16 @@ public class CategoryServiceImpl implements CategoryService {
             throw new CategoryConflictException();
         }
 
+        boolean renamed = !nombre.equals(category.getNombre());
         category.setNombre(nombre);
         category.setNombreNormalizado(nombreNormalizado);
         category.setDescripcion(request.descripcion());
         category.setIcono(request.icono());
-        return CategoryResponse.from(categoryRepository.saveAndFlush(category));
+        Category saved = categoryRepository.saveAndFlush(category);
+        if (renamed) {
+            metricsDimensions.syncName(EntityType.CATEGORY, id, nombre);
+        }
+        return CategoryResponse.from(saved);
     }
 
     @Override
@@ -92,6 +100,7 @@ public class CategoryServiceImpl implements CategoryService {
                     + (children > 0 && linkedProducts > 0 ? " y " : "")
                     + (linkedProducts > 0 ? "productos asociados" : "") + ".");
         }
+        metricsDimensions.snapshotBeforeDelete(EntityType.CATEGORY, id, category.getNombre());
         categoryRepository.delete(category);
         categoryRepository.flush();
     }

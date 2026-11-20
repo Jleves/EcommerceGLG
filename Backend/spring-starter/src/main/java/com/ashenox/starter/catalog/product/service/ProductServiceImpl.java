@@ -1,5 +1,8 @@
 package com.ashenox.starter.catalog.product.service;
 
+import com.ashenox.starter.metrics.service.MetricsDimensionService;
+import com.ashenox.starter.metrics.service.MetricsDimensionService.EntityType;
+
 import com.ashenox.starter.catalog.category.model.Category;
 import com.ashenox.starter.catalog.category.repository.CategoryRepository;
 import com.ashenox.starter.catalog.characteristic.model.Characteristic;
@@ -55,6 +58,7 @@ public class ProductServiceImpl implements ProductService {
     private final VariantCharacteristicRepository variantCharacteristicRepository;
     private final ProductVariantService productVariantService;
     private final OfferService offerService;
+    private final MetricsDimensionService metricsDimensions;
 
     @Override
     @Transactional(readOnly = true)
@@ -251,7 +255,9 @@ public class ProductServiceImpl implements ProductService {
         if (request.subcategoriaIdPresente()) {
             product.setSubcategory(assigned);
         }
-        product.setNombre(request.nombre().strip());
+        String nombre = request.nombre().strip();
+        boolean renamed = !nombre.equals(product.getNombre());
+        product.setNombre(nombre);
         product.setDescripcion(request.descripcion());
         ProductVariant variant = variants.getFirst();
         if (variants.size() == 1) {
@@ -265,6 +271,9 @@ public class ProductServiceImpl implements ProductService {
         }
         Product saved = productRepository.saveAndFlush(product);
         if (variants.size() == 1) productVariantRepository.saveAndFlush(variant);
+        if (renamed) {
+            metricsDimensions.syncName(EntityType.PRODUCT, id, nombre);
+        }
         return response(saved);
     }
 

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @Order(-10)
-@RestControllerAdvice(assignableTypes={MetricsSessionController.class,MetricsEventController.class})
+@RestControllerAdvice(assignableTypes={MetricsSessionController.class,MetricsEventController.class,MetricsReportController.class})
 public class MetricsErrorHandler {
     private final ApiErrorResponder errors;
     public MetricsErrorHandler(ApiErrorResponder errors) { this.errors=errors; }
@@ -23,6 +23,8 @@ public class MetricsErrorHandler {
     }
     @ExceptionHandler({org.springframework.dao.DataAccessException.class,org.springframework.transaction.TransactionException.class})
     public ResponseEntity<ApiError> unavailable(RuntimeException e,HttpServletRequest request) {
-        return ResponseEntity.status(503).body(errors.create(request,503,ApiErrorCode.METRICS_UNAVAILABLE,"Captura temporalmente no disponible."));
+        String message = "GET".equals(request.getMethod())
+                ? "Reporte temporalmente no disponible." : "Captura temporalmente no disponible.";
+        return ResponseEntity.status(503).body(errors.create(request,503,ApiErrorCode.METRICS_UNAVAILABLE,message));
     }
 }

@@ -9,6 +9,8 @@ import com.ashenox.starter.catalog.subcategory.dto.SubcategoryResponse;
 import com.ashenox.starter.catalog.subcategory.dto.UpdateSubcategoryRequest;
 import com.ashenox.starter.catalog.subcategory.model.Subcategory;
 import com.ashenox.starter.catalog.subcategory.repository.SubcategoryRepository;
+import com.ashenox.starter.metrics.service.MetricsDimensionService;
+import com.ashenox.starter.metrics.service.MetricsDimensionService.EntityType;
 import com.ashenox.starter.shared.error.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,7 @@ public class SubcategoryServiceImpl implements SubcategoryService {
     private final SubcategoryRepository subcategories;
     private final CategoryRepository categories;
     private final ProductRepository products;
+    private final MetricsDimensionService metricsDimensions;
 
     @Override
     @Transactional
@@ -81,10 +84,15 @@ public class SubcategoryServiceImpl implements SubcategoryService {
                         : subcategory.getParentSubcategory().getId(), normalized, id)) {
             throw new SubcategoryConflictException("Ya existe una subcategoría con ese nombre en la categoría.");
         }
+        boolean renamed = !nombre.equals(subcategory.getNombre());
         subcategory.setNombre(nombre);
         subcategory.setNombreNormalizado(normalized);
         subcategory.setDescripcion(request.descripcion());
-        return SubcategoryResponse.from(subcategories.saveAndFlush(subcategory));
+        Subcategory saved = subcategories.saveAndFlush(subcategory);
+        if (renamed) {
+            metricsDimensions.syncName(EntityType.SUBCATEGORY, id, nombre);
+        }
+        return SubcategoryResponse.from(saved);
     }
 
     @Override
@@ -100,6 +108,7 @@ public class SubcategoryServiceImpl implements SubcategoryService {
                     + (children > 0 && linkedProducts > 0 ? " y " : "")
                     + (linkedProducts > 0 ? "productos asociados" : "") + ".");
         }
+        metricsDimensions.snapshotBeforeDelete(EntityType.SUBCATEGORY, id, subcategory.getNombre());
         subcategories.delete(subcategory);
         subcategories.flush();
     }

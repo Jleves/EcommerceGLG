@@ -24,6 +24,7 @@ public class MetricsSessionService {
     private final SecureRandom random = new SecureRandom();
     public MetricsSessionService(MetricsRepository repository, MetricsProperties properties, MetricsBootstrapLimiter limiter) { this.repository=repository; this.properties=properties; this.limiter=limiter; }
     public record Resolved(SessionResolution body,String cookie) { }
+    private record Bootstrap(String ref, byte[] encrypted, byte[] nonce, Instant expires) { }
     private static class BootstrapKeyChangedException extends RuntimeException { }
     private SessionResolution body(Session s,Instant now) { return new SessionResolution(s.ref(),s.state(),now,s.last(),s.last().plusSeconds(1800)); }
     private byte[] crypt(int mode,byte[] value,byte[] nonce) {
@@ -53,20 +54,27 @@ public class MetricsSessionService {
         Session existing=cookie==null?null:repository.byHash(MetricsValues.hash(cookie));
         if (existing!=null) {
             existing=repository.byRef(existing.ref(),true);
-            if (existing.state().equals("ACTIVE") && activity.isBefore(existing.last().plusSeconds(1800))) {
+            if (existing != null && existing.state().equals("ACTIVE") && activity.isBefore(existing.last().plusSeconds(1800))) {
                 if (activity.isBefore(existing.started())) throw MetricsException.invalid();
                 repository.quota(existing.ref(),"ACTIVITY",8,now); repository.advance(existing,activity);
                 return new Resolved(body(repository.byRef(existing.ref(),false),now),cookie);
             }
         }
-        record Bootstrap(String ref,byte[] encrypted,byte[] nonce,Instant expires) { }
-        var previous=repository.sql().query("SELECT * FROM metric_bootstrap WHERE bootstrap_id=? FOR UPDATE",(rs,n)->new Bootstrap(rs.getString("session_ref"),rs.getBytes("encrypted_secret"),rs.getBytes("nonce"),MetricsRepository.instant(rs,"expires_at")),id);
-        if (!previous.isEmpty()) {
-            Bootstrap bootstrap=previous.getFirst();
+        var candidate = repository.sql().queryForList(
+                "SELECT session_ref FROM metric_bootstrap WHERE bootstrap_id=?", String.class, id);
+        if (!candidate.isEmpty()) {
+            Session pending = repository.byRef(candidate.getFirst(), true);
+            if (pending == null || !"PENDING".equals(pending.state())) throw MetricsException.expired();
+            var previous = repository.sql().query("SELECT * FROM metric_bootstrap WHERE bootstrap_id=? FOR UPDATE",
+                    (rs, n) -> new Bootstrap(rs.getString("session_ref"), rs.getBytes("encrypted_secret"),
+                            rs.getBytes("nonce"), MetricsRepository.instant(rs, "expires_at")), id);
+            if (previous.isEmpty()) throw MetricsException.expired();
+            Bootstrap bootstrap = previous.getFirst();
+            if (!pending.ref().equals(bootstrap.ref())) throw MetricsException.expired();
             if (now.isAfter(bootstrap.expires())) throw MetricsException.expired();
             try {
                 byte[] secret=crypt(Cipher.DECRYPT_MODE,bootstrap.encrypted(),bootstrap.nonce());
-                return new Resolved(body(repository.byRef(bootstrap.ref(),false),now),Base64.getUrlEncoder().withoutPadding().encodeToString(secret));
+                return new Resolved(body(pending,now),Base64.getUrlEncoder().withoutPadding().encodeToString(secret));
             } catch (BootstrapKeyChangedException e) {
                 // A rotated key invalidates only pending bootstrap state, never a confirmed session.
                 repository.sql().update("DELETE FROM metric_bootstrap WHERE bootstrap_id=?",id);

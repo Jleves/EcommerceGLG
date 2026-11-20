@@ -16,6 +16,7 @@ import com.ashenox.starter.catalog.product.variant.repository.ProductVariantRepo
 import com.ashenox.starter.catalog.product.variant.repository.VariantCharacteristicRepository;
 import com.ashenox.starter.catalog.product.variant.service.ProductVariantService;
 import com.ashenox.starter.catalog.subcategory.repository.SubcategoryRepository;
+import com.ashenox.starter.metrics.service.MetricsDimensionService;
 import com.ashenox.starter.shared.error.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +41,7 @@ class ProductServiceTest {
     private final ProductVariantService variantService = new ProductVariantService(products, variants, variantValues,
             characteristics, values, offerService);
     private final ProductServiceImpl service = new ProductServiceImpl(categories, products, characteristics, values,
-            subcategories, variants, variantValues, variantService, offerService);
+            subcategories, variants, variantValues, variantService, offerService, mock(MetricsDimensionService.class));
 
     @BeforeEach
     void setUpVariants() {
