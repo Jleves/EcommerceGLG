@@ -138,7 +138,7 @@ function HomeCombos() {
         <p role="alert">No pudimos cargar los combos.</p>
         <button type="button" className="accent-button" onClick={retry}>Reintentar</button>
       </div> : <div className="product-grid">
-        {result.data.content.slice(0, homeComboLimit).map((combo) => <ComboCard key={combo.id} combo={combo} heading="h3" />)}
+        {result.data.content.slice(0, homeComboLimit).map((combo) => <ComboCard key={combo.id} combo={combo} heading="h3" allowAdd />)}
       </div>}
     </div>
   </section>

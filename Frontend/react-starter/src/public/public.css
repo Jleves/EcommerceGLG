@@ -263,6 +263,13 @@
 :is(.home-offers,.home-combos) { padding-block:32px; background:var(--sand-soft); }
 :is(.home-offers,.home-combos) .section-heading { margin-bottom:12px; }
 :is(.home-offers,.home-combos) .category-actions > a { color:var(--accent); }
+.home-combos .combo-card { display:flex; flex-direction:column; }
+.home-combos .combo-card .product-card-image { max-height:240px; }
+.home-combos .combo-card .product-card-info { padding-block:10px 8px; }
+.home-combos .combo-card h3 { min-height:0; margin:0 0 4px; }
+.home-combos .combo-card strong { margin:0 0 2px; }
+.home-combos .combo-card .product-card-footer { margin-top:auto; padding-block-end:10px; }
+.home-combos .combo-card .product-card-footer [role="status"]:empty { min-height:0; margin-top:0; }
 .home-offers .category-controls button { background:var(--surface); color:var(--accent); border-color:#bfb29e; }
 .offer-rail { display:flex; gap:17px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; padding:4px 2px 8px; }
 .offer-rail::-webkit-scrollbar { display:none; }

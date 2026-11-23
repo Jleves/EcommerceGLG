@@ -360,7 +360,7 @@ Código: CEM-50
 
 **Commit sugerido:** `combos: integrar carrito mixto y presupuesto por whatsapp`, con compatibilidad de almacenamiento local y pruebas de los dos recorridos.
 
-**Resultado de ejecución:** PENDIENTE DE EJECUCIÓN.
+**Resultado de ejecución** · **COMPLETA** el 23 de noviembre de 2026. Los combos se agregan desde Inicio y desde su ficha. La ficha y el carrito mixto revalidan los artículos antes de abrir WhatsApp. Pasaron 475 pruebas del frontend, lint y build. La validación en navegador con el entorno integrado corresponde a la tanda 7. [Informe de la tanda 6](resultado-tanda-6-combos.md)
 
 ## Tanda 7 — Validación integral
 

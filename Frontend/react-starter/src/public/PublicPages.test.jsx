@@ -25,6 +25,25 @@ const comboDetail = { ...combo, descripcion: 'Dos bolsas de cemento\nUna pala', 
   { id: 21, position: 1, primary: false, thumbnailUrl: '/segunda-miniatura.webp', detailUrl: '/segunda.webp' },
   { id: 11, position: 2, primary: true, thumbnailUrl: '/portada-miniatura.webp', detailUrl: '/portada.webp' },
 ] }
+const cartStorage = 'glg-public-cart-v1'
+const legacyProductLine = { productId: '7', variantId: '12', name: 'Cemento anterior', quantity: '3', unitPrice: 900 }
+const storedComboLine = { type: 'combo', comboId: '7', name: combo.nombre, quantity: 2, unitPrice: combo.precioReferencia }
+const currentCement = { ...product, nombre: 'Cemento vigente', images: [], variantes: [
+  { id: 12, precioReferencia: 1200, precioOferta: 800, disponible: true, caracteristicaNombre: 'Peso', valor: '50', unidad: 'kg', sku: 'CEM-50' },
+] }
+
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((onResolve, onReject) => { resolve = onResolve; reject = onReject })
+  return { promise, resolve, reject }
+}
+
+function mockQuotePopup() {
+  const popup = { opener: window, location: { href: '' }, close: vi.fn() }
+  vi.stubGlobal('open', vi.fn(() => popup))
+  return popup
+}
 
 function comboPage(content = [], { page = 0, size = 20, totalElements = content.length } = {}) {
   return { content, page, size, totalElements, totalPages: Math.ceil(totalElements / size) }
@@ -604,7 +623,7 @@ describe('catálogo público', () => {
     getPublicProduct.mockResolvedValueOnce({ ...product, images: [], variantes: [] })
     await user.click(within(dialog).getByRole('button', { name: 'Reintentar' }))
     expect(await within(dialog).findByText('Ya no está publicado')).toBeInTheDocument()
-    expect(within(dialog).getByText(/Quitá los productos/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Quitá los artículos/)).toBeInTheDocument()
   })
 
   it('muestra seis ofertas ordenadas en el home y enlaza a la página completa', async () => {
@@ -673,6 +692,45 @@ describe('catálogo público', () => {
     expect(within(cards[0]).getByText(/12\.345,5/)).toBeVisible()
     expect(within(cards[0]).getByAltText('')).toHaveAttribute('src', combo.primaryThumbnailUrl)
     expect(within(section).getByRole('link', { name: /Ver todos los combos/ })).toHaveAttribute('href', '/combos')
+  })
+
+  it('agrega una unidad del combo vigente por clic desde Inicio sin abrir la ficha', async () => {
+    const user = userEvent.setup()
+    const pending = deferred()
+    const current = { ...comboDetail, nombre: 'Combo actualizado', precioReferencia: 15000 }
+    getPublicCombos.mockResolvedValue(comboPage([combo], { size: 6 }))
+    getPublicCombo.mockReturnValueOnce(pending.promise).mockResolvedValue(current)
+    renderRoute('/')
+    const section = within(screen.getByRole('region', { name: 'Encontrá tu combo ideal' }))
+    const add = await section.findByRole('button', { name: 'Agregar al carrito' })
+    await user.click(add)
+    expect(add).toBeDisabled()
+    expect(getPublicCombo).toHaveBeenCalledExactlyOnceWith('7')
+    await act(async () => pending.resolve(current))
+    expect(await section.findByText('Agregado al carrito')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Abrir carrito, 1 unidad' })).toBeVisible()
+    await user.click(add)
+    expect(screen.getByRole('button', { name: 'Abrir carrito, 2 unidades' })).toBeVisible()
+    expect(section.getByRole('link', { name: new RegExp(combo.nombre) })).toHaveAttribute('href', '/combos/7')
+    expect(JSON.parse(localStorage.getItem(cartStorage))).toEqual([
+      expect.objectContaining({ type: 'combo', comboId: '7', name: current.nombre, quantity: 2, unitPrice: 15000 }),
+    ])
+  })
+
+  it.each([
+    [404, 'Este combo ya no está publicado.'],
+    [503, 'No pudimos agregar el combo. Reintentá.'],
+  ])('conserva el carrito al fallar la consulta de un combo de Inicio con estado %s', async (status, message) => {
+    const user = userEvent.setup()
+    getPublicCombos.mockResolvedValue(comboPage([combo], { size: 6 }))
+    getPublicCombo.mockRejectedValueOnce(new ApiClientError({ status }))
+    renderRoute('/')
+    const section = within(screen.getByRole('region', { name: 'Encontrá tu combo ideal' }))
+    const add = await section.findByRole('button', { name: 'Agregar al carrito' })
+    await user.click(add)
+    expect(await section.findByText(message)).toBeVisible()
+    expect(add).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Abrir carrito, 0 unidades' })).toBeVisible()
   })
 
   it('reintenta el bloque de Inicio, permite usar Ofertas y Categorías y se oculta si no hay combos', async () => {
@@ -780,7 +838,8 @@ describe('catálogo público', () => {
     expect(first).toHaveAttribute('aria-current', 'true')
     fireEvent.error(selected)
     expect(screen.getByRole('img', { name: 'Imagen no disponible' })).toBeVisible()
-    expect(within(main).queryByRole('button', { name: /carrito|presupuesto/i })).not.toBeInTheDocument()
+    expect(within(main).getByRole('button', { name: 'Agregar al carrito' })).toBeEnabled()
+    expect(within(main).getByRole('button', { name: 'Pedir presupuesto' })).toBeEnabled()
   })
 
   it('distingue un error recuperable de una ficha retirada y permite volver al listado', async () => {
@@ -810,6 +869,246 @@ describe('catálogo público', () => {
     expect(oldSignal.aborted).toBe(true)
     await act(async () => resolvePreviousDetail(comboDetail))
     expect(screen.queryByText(combo.nombre)).not.toBeInTheDocument()
+  })
+
+  it('conserva un carrito anterior, acumula combos con el mismo ID de un producto y consulta datos vigentes después de recargar', async () => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    localStorage.setItem(cartStorage, JSON.stringify([legacyProductLine]))
+    const firstVisit = renderRoute('/combos/7')
+    const add = await screen.findByRole('button', { name: 'Agregar al carrito' })
+    await user.click(add)
+    await user.click(add)
+    expect(screen.getByText('Agregado al carrito')).toBeVisible()
+    expect(JSON.parse(localStorage.getItem(cartStorage))).toEqual([
+      expect.objectContaining({ type: 'product', productId: 7, variantId: 12, quantity: 3 }),
+      expect.objectContaining({ type: 'combo', comboId: '7', quantity: 2 }),
+    ])
+
+    firstVisit.unmount()
+    getPublicProduct.mockResolvedValue({ ...currentCement, variantes: [{ ...currentCement.variantes[0], sku: 'ANTERIOR' }] })
+    getPublicCombo.mockResolvedValue({ ...comboDetail, precioReferencia: 2000 })
+    renderRoute('/catalog')
+    await user.click(screen.getByRole('button', { name: 'Abrir carrito, 5 unidades' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Mi carrito' }))
+    const requestQuote = dialog.getByRole('button', { name: 'Pedir presupuesto' })
+    await waitFor(() => expect(requestQuote).toBeEnabled())
+    expect(dialog.getByText(/Subtotal:.*4\.000/)).toBeVisible()
+    expect(dialog.getByText(/Subtotal:.*2\.400/)).toBeVisible()
+    expect(dialog.getByText(/6\.400/)).toBeVisible()
+
+    getPublicProduct.mockResolvedValue(currentCement)
+    getPublicCombo.mockResolvedValue({ ...comboDetail, nombre: 'Verano', precioReferencia: 2500, skus: ['INTERNO'] })
+    await user.click(requestQuote)
+    expect(new URL(popup.location.href).searchParams.get('text')).toBe('Hola, quisiera pedir un presupuesto:\n\nProducto: Cemento vigente\nPresentación: Peso 50 kg\nCantidad: 3 unidades\nCódigo: CEM-50\n\nCombo: Verano\nCantidad: 2 combos')
+    expect(dialog.getByText(/Subtotal:.*5\.000/)).toBeVisible()
+    expect(JSON.parse(localStorage.getItem(cartStorage))[1]).toMatchObject({ name: 'Verano', quantity: 2, unitPrice: 2500 })
+    expect(popup.opener).toBeNull()
+    expect(popup.close).not.toHaveBeenCalled()
+  })
+
+  it('limita las cantidades del combo y la acumulación por línea', async () => {
+    const user = userEvent.setup()
+    renderRoute('/combos/7')
+    const add = await screen.findByRole('button', { name: 'Agregar al carrito' })
+    const quote = screen.getByRole('button', { name: 'Pedir presupuesto' })
+    const quantity = screen.getByRole('spinbutton', { name: 'Cantidad' })
+    for (const value of ['', '0', '-1', '1.5', '10000']) {
+      fireEvent.change(quantity, { target: { value } })
+      expect(add).toBeDisabled()
+      expect(quote).toBeDisabled()
+    }
+    fireEvent.change(quantity, { target: { value: '9999' } })
+    await user.click(add)
+    fireEvent.change(quantity, { target: { value: '1' } })
+    await user.click(add)
+    await user.click(screen.getByRole('button', { name: 'Abrir carrito, 9999 unidades' }))
+    const cartQuantity = within(screen.getByRole('dialog')).getByRole('spinbutton', { name: 'Cantidad' })
+    expect(cartQuantity).toHaveValue(9999)
+    fireEvent.change(cartQuantity, { target: { value: '10000' } })
+    fireEvent.blur(cartQuantity)
+    expect(cartQuantity).toHaveValue(9999)
+    fireEvent.change(cartQuantity, { target: { value: '1' } })
+    expect(screen.getByRole('button', { name: 'Abrir carrito, 1 unidad' })).toBeVisible()
+  })
+
+  it('consulta desde la ficha con el nombre vigente y aplica los cambios de la ficha y la portada', async () => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    renderRoute('/combos/7')
+    const quote = await screen.findByRole('button', { name: 'Pedir presupuesto' })
+    await user.click(screen.getByRole('button', { name: 'Ver foto 1' }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Cantidad' }), { target: { value: '2' } })
+    const pending = deferred()
+    getPublicCombo.mockReturnValueOnce(pending.promise)
+    await user.click(quote)
+    expect(quote).toBeDisabled()
+    expect(popup.location.href).toBe('')
+    await act(async () => pending.resolve({ ...comboDetail, nombre: 'Verano & obra', descripcion: 'Composición nueva', precioReferencia: 2000, images: [comboDetail.images[1]], skus: ['INTERNO'] }))
+
+    expect(window.open).toHaveBeenCalledExactlyOnceWith('', '_blank')
+    expect(new URL(popup.location.href).origin).toBe('https://wa.me')
+    expect(new URL(popup.location.href).searchParams.get('text')).toBe('Hola, quisiera pedir un presupuesto:\n\nCombo: Verano & obra\nCantidad: 2 combos')
+    expect(screen.getByRole('heading', { name: 'Verano & obra' })).toBeVisible()
+    expect(screen.getByText('Composición nueva')).toBeVisible()
+    expect(screen.getByText(/2\.000/)).toBeVisible()
+    expect(screen.getByRole('img', { name: 'Verano & obra, foto 1' })).toHaveAttribute('src', '/portada.webp')
+    expect(JSON.parse(localStorage.getItem(cartStorage))).toEqual([])
+  })
+
+  it('permite reintentar la consulta de la ficha y cierra la apertura cuando el combo fue retirado', async () => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    renderRoute('/combos/7')
+    const quote = await screen.findByRole('button', { name: 'Pedir presupuesto' })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Cantidad' }), { target: { value: '3' } })
+    getPublicCombo.mockRejectedValueOnce(new ApiClientError())
+    await user.click(quote)
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar el combo')
+    expect(quote).toBeEnabled()
+    expect(screen.getByRole('spinbutton', { name: 'Cantidad' })).toHaveValue(3)
+    expect(popup.location.href).toBe('')
+    expect(popup.close).toHaveBeenCalledOnce()
+
+    const retryPopup = mockQuotePopup()
+    getPublicCombo.mockRejectedValueOnce(new ApiClientError({ status: 404 }))
+    await user.click(quote)
+    expect(await screen.findByRole('heading', { name: 'Combo no disponible' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Pedir presupuesto' })).not.toBeInTheDocument()
+    expect(retryPopup.location.href).toBe('')
+    expect(retryPopup.close).toHaveBeenCalledOnce()
+  })
+
+  it('cancela la consulta directa al salir de la ficha y descarta una respuesta tardía', async () => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    renderRoute('/combos/7')
+    const quote = await screen.findByRole('button', { name: 'Pedir presupuesto' })
+    const pending = deferred()
+    getPublicCombo.mockReturnValueOnce(pending.promise)
+    await user.click(quote)
+    const { signal } = getPublicCombo.mock.lastCall[1]
+    await user.click(screen.getByRole('link', { name: 'Volver a combos' }))
+    expect(signal.aborted).toBe(true)
+    expect(popup.close).toHaveBeenCalledOnce()
+    await act(async () => pending.resolve(comboDetail))
+    expect(popup.location.href).toBe('')
+  })
+
+  it.each([['pausado al abrir', false], ['eliminado antes de enviar', true]])('bloquea el presupuesto con un combo %s hasta quitarlo', async (_, removedAtQuote) => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    localStorage.setItem(cartStorage, JSON.stringify([legacyProductLine, storedComboLine]))
+    getPublicProduct.mockResolvedValue(currentCement)
+    if (!removedAtQuote) getPublicCombo.mockRejectedValueOnce(new ApiClientError({ status: 404 }))
+    renderRoute('/catalog')
+    await user.click(screen.getByRole('button', { name: 'Abrir carrito, 5 unidades' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const quote = dialog.getByRole('button', { name: 'Pedir presupuesto' })
+    if (removedAtQuote) {
+      await waitFor(() => expect(quote).toBeEnabled())
+      getPublicCombo.mockRejectedValueOnce(new ApiClientError({ status: 404 }))
+      await user.click(quote)
+      expect(popup.close).toHaveBeenCalledOnce()
+    } else {
+      expect(window.open).not.toHaveBeenCalled()
+    }
+    expect(await dialog.findByText('Ya no está publicado')).toBeVisible()
+    expect(popup.location.href).toBe('')
+    expect(quote).toBeDisabled()
+    expect(dialog.getAllByText(/Subtotal:/)).toHaveLength(1)
+    await user.click(dialog.getByRole('button', { name: `Quitar combo ${combo.nombre}` }))
+    expect(dialog.getByText('Cemento vigente')).toBeVisible()
+    expect(quote).toBeEnabled()
+  })
+
+  it('conserva el combo si falla la red al pedir presupuesto y permite revalidar antes de volver a abrir WhatsApp', async () => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    localStorage.setItem(cartStorage, JSON.stringify([storedComboLine]))
+    renderRoute('/catalog')
+    await user.click(screen.getByRole('button', { name: 'Abrir carrito, 2 unidades' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const quote = dialog.getByRole('button', { name: 'Pedir presupuesto' })
+    await waitFor(() => expect(quote).toBeEnabled())
+    getPublicCombo.mockRejectedValueOnce(new ApiClientError())
+    await user.click(quote)
+    expect(await dialog.findByRole('alert')).toHaveTextContent('No pudimos actualizar el carrito')
+    expect(popup.close).toHaveBeenCalledOnce()
+    expect(popup.location.href).toBe('')
+    expect(dialog.getByRole('spinbutton', { name: 'Cantidad' })).toHaveValue(2)
+    expect(quote).toBeDisabled()
+    await user.click(dialog.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(quote).toBeEnabled())
+    expect(window.open).toHaveBeenCalledOnce()
+    const retryPopup = mockQuotePopup()
+    await user.click(quote)
+    expect(new URL(retryPopup.location.href).searchParams.get('text')).toContain('Cantidad: 2 combos')
+  })
+
+  it('revalida un agregado pendiente y respeta una baja y una cantidad editada durante la solicitud', async () => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    const addingProduct = deferred()
+    const removedCombo = deferred()
+    const addedProduct = { ...product, id: 9, nombre: 'Arena', selectedVariantId: 21 }
+    const addedDetail = { ...addedProduct, images: [], variantes: [{ id: 21, disponible: true, precioReferencia: 300 }] }
+    localStorage.setItem(cartStorage, JSON.stringify([legacyProductLine, storedComboLine]))
+    getPublicProducts.mockResolvedValue({ content: [addedProduct], page: 0, size: 20, totalElements: 1, totalPages: 1 })
+    getPublicProduct.mockImplementation(async (id) => id === addedProduct.id ? { ...addedDetail, nombre: 'Arena vigente' } : currentCement)
+    getPublicProduct.mockReturnValueOnce(addingProduct.promise)
+    renderRoute('/catalog')
+    await user.click(await screen.findByRole('button', { name: 'Agregar al carrito' }))
+    await user.click(screen.getByRole('button', { name: 'Abrir carrito, 5 unidades' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const quote = dialog.getByRole('button', { name: 'Pedir presupuesto' })
+    await waitFor(() => expect(quote).toBeEnabled())
+    getPublicCombo.mockReturnValueOnce(removedCombo.promise)
+
+    await user.click(quote)
+    await user.click(dialog.getByRole('button', { name: `Quitar combo ${combo.nombre}` }))
+    fireEvent.change(dialog.getByRole('spinbutton', { name: 'Cantidad' }), { target: { value: '5' } })
+    await act(async () => addingProduct.resolve(addedDetail))
+    expect(dialog.getByText('Arena')).toBeVisible()
+    expect(popup.location.href).toBe('')
+    await act(async () => removedCombo.reject(new ApiClientError({ status: 404 })))
+
+    expect(getPublicProduct.mock.calls.filter(([id]) => id === addedProduct.id)).toHaveLength(2)
+    expect(new URL(popup.location.href).searchParams.get('text')).toBe('Hola, quisiera pedir un presupuesto:\n\nProducto: Cemento vigente\nPresentación: Peso 50 kg\nCantidad: 5 unidades\nCódigo: CEM-50\n\nProducto: Arena vigente\nCantidad: 1 unidad')
+    expect(dialog.queryByText(combo.nombre)).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(cartStorage)).map((line) => line.quantity)).toEqual([5, 1])
+  })
+
+  it('consulta una sola ficha por producto al refrescar varias variantes', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(cartStorage, JSON.stringify([legacyProductLine, { ...legacyProductLine, variantId: 13, quantity: 1 }]))
+    renderRoute('/catalog')
+    await user.click(screen.getByRole('button', { name: 'Abrir carrito, 4 unidades' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(await dialog.findByText('Color: Gris')).toBeVisible()
+    expect(dialog.getByText('Color: Blanco')).toBeVisible()
+    expect(getPublicProduct).toHaveBeenCalledExactlyOnceWith(7, { signal: expect.any(AbortSignal) })
+  })
+
+  it.each([['cerrar el carrito', 'Cerrar carrito'], ['quitar la última línea', `Quitar combo ${combo.nombre}`]])('cancela una consulta pendiente al %s', async (_, button) => {
+    const user = userEvent.setup()
+    const popup = mockQuotePopup()
+    localStorage.setItem(cartStorage, JSON.stringify([storedComboLine]))
+    renderRoute('/catalog')
+    await user.click(screen.getByRole('button', { name: 'Abrir carrito, 2 unidades' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const quote = dialog.getByRole('button', { name: 'Pedir presupuesto' })
+    await waitFor(() => expect(quote).toBeEnabled())
+    const pending = deferred()
+    getPublicCombo.mockReturnValueOnce(pending.promise)
+    await user.click(quote)
+    const { signal } = getPublicCombo.mock.lastCall[1]
+    await user.click(dialog.getByRole('button', { name: button }))
+    expect(signal.aborted).toBe(true)
+    expect(popup.close).toHaveBeenCalledOnce()
+    await act(async () => pending.resolve(comboDetail))
+    expect(popup.location.href).toBe('')
+    expect(popup.close).toHaveBeenCalledOnce()
   })
 
   it('excluye combos de la búsqueda y de las vistas de producto aun cuando coincide su ID', async () => {

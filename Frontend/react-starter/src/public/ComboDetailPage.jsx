@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { IconPackage } from '@tabler/icons-react'
+import { useCart } from './cartContext.js'
+import { MAX_CART_QUANTITY, navigateToWhatsApp, validComboId, validQuantity } from './cartUtils.js'
 import { formatPrice } from './formatPrice.js'
+import { whatsappNumber } from './publicConfig.js'
 import { getPublicCombo } from './publicService.js'
 
 function GalleryPhoto({ url, alt = '', placeholderLabel, size }) {
@@ -14,9 +17,9 @@ function GalleryPhoto({ url, alt = '', placeholderLabel, size }) {
 }
 
 function ComboGallery({ name, images }) {
-  const [selectedId, setSelectedId] = useState(() => (images.find((image) => image.primary) ?? images[0])?.id)
-  const selectedIndex = images.findIndex((image) => image.id === selectedId)
-  const photo = images[selectedIndex]
+  const [selectedId, setSelectedId] = useState(null)
+  const photo = images.find((image) => image.id === selectedId) ?? images.find((image) => image.primary) ?? images[0]
+  const selectedIndex = images.indexOf(photo)
 
   return <div className="detail-gallery">
     <div className="detail-main-image">
@@ -25,8 +28,8 @@ function ComboGallery({ name, images }) {
     </div>
     {images.length > 1 && <div className="detail-thumbnails" role="group" aria-label="Fotos del combo">
       {images.map((image, index) => <button key={image.id} type="button"
-        className={image.id === selectedId ? 'selected' : undefined}
-        aria-current={image.id === selectedId ? 'true' : undefined} aria-label={`Ver foto ${index + 1}`}
+        className={image === photo ? 'selected' : undefined}
+        aria-current={image === photo ? 'true' : undefined} aria-label={`Ver foto ${index + 1}`}
         onClick={() => setSelectedId(image.id)}>
         <GalleryPhoto url={image.thumbnailUrl} size={32} />
       </button>)}
@@ -42,8 +45,14 @@ function UnavailableCombo() {
 }
 
 function ComboDetail({ id }) {
+  const { addCombo } = useCart()
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const [quantity, setQuantity] = useState('1')
+  const [added, setAdded] = useState(false)
+  const [quoting, setQuoting] = useState(false)
+  const [quoteError, setQuoteError] = useState(false)
+  const activeQuote = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -51,8 +60,44 @@ function ComboDetail({ id }) {
       (data) => { if (!controller.signal.aborted) setResult({ data }) },
       (error) => { if (!controller.signal.aborted) setResult({ error }) },
     )
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      const operation = activeQuote.current
+      activeQuote.current = null
+      operation?.controller.abort()
+      operation?.popup?.close()
+    }
   }, [id, attempt])
+
+  async function requestQuote() {
+    const amount = validQuantity(quantity)
+    if (!whatsappNumber || activeQuote.current || !amount) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const popup = window.open('', '_blank')
+    activeQuote.current = { controller, popup }
+    setQuoting(true)
+    setQuoteError(false)
+    setAdded(false)
+    let navigated = false
+    try {
+      const combo = await getPublicCombo(id, { signal })
+      if (signal.aborted) return
+      setResult({ data: combo })
+      navigateToWhatsApp(popup, whatsappNumber, [{ type: 'combo', name: combo.nombre, quantity: amount }])
+      navigated = true
+    } catch (error) {
+      if (signal.aborted) return
+      if (error?.status === 404) setResult({ error })
+      else setQuoteError(true)
+    } finally {
+      if (!signal.aborted) {
+        activeQuote.current = null
+        setQuoting(false)
+        if (!navigated) popup?.close()
+      }
+    }
+  }
 
   if (result?.error?.status === 404) return <UnavailableCombo />
   if (!result || result.error) return <section className="detail-status public-container">
@@ -66,6 +111,7 @@ function ComboDetail({ id }) {
   </section>
 
   const combo = result.data
+  const invalidQuantity = !validQuantity(quantity)
   return <section className="detail-page combo-detail public-container">
     <nav className="breadcrumbs" aria-label="Ubicación"><Link to="/combos">Volver a combos</Link></nav>
     <div className="detail-grid">
@@ -76,6 +122,17 @@ function ComboDetail({ id }) {
         <p>Precio orientativo por combo</p>
         <h2>Qué incluye</h2>
         <p className="combo-description">{combo.descripcion}</p>
+        <div className="detail-cart-actions">
+          <label>Cantidad <input type="number" min="1" max={MAX_CART_QUANTITY} value={quantity} disabled={quoting}
+            onChange={(event) => { setQuantity(event.target.value); setAdded(false) }} /></label>
+          <button className="accent-button" type="button" disabled={invalidQuantity || quoting}
+            onClick={() => setAdded(addCombo(id, combo, quantity))}>Agregar al carrito</button>
+          <button type="button" disabled={!whatsappNumber || invalidQuantity || quoting} onClick={requestQuote}>Pedir presupuesto</button>
+        </div>
+        {!whatsappNumber && <p className="quote-notice">Falta configurar el número de WhatsApp para pedir presupuesto.</p>}
+        {added && <p className="detail-cart-feedback" role="status">Agregado al carrito</p>}
+        {quoting && <p className="detail-cart-feedback" role="status">Actualizando combo…</p>}
+        {quoteError && <p role="alert">No pudimos actualizar el combo. Reintentá con Pedir presupuesto.</p>}
       </div>
     </div>
   </section>
@@ -83,6 +140,6 @@ function ComboDetail({ id }) {
 
 export function ComboDetailPage() {
   const { id } = useParams()
-  if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9_223_372_036_854_775_807n) return <UnavailableCombo />
+  if (!validComboId(id)) return <UnavailableCombo />
   return <ComboDetail key={id} id={id} />
 }
