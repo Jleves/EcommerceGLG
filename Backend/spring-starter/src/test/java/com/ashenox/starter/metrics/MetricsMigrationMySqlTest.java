@@ -27,8 +27,10 @@ class MetricsMigrationMySqlTest {
             s.executeUpdate("INSERT INTO metric_catalog_dimension VALUES('CATEGORY',9901,'Conservar',TRUE)");
         }
 
+        var v16=Flyway.configure().dataSource(MYSQL.getJdbcUrl(),MYSQL.getUsername(),MYSQL.getPassword()).target("16").load();
+        assertThat(v16.migrate().migrationsExecuted).isEqualTo(1);
         var latest=Flyway.configure().dataSource(MYSQL.getJdbcUrl(),MYSQL.getUsername(),MYSQL.getPassword()).load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+        latest.migrate();
         latest.validate();
         try(var c=DriverManager.getConnection(MYSQL.getJdbcUrl(),MYSQL.getUsername(),MYSQL.getPassword());var s=c.createStatement()) {
             try(var rs=s.executeQuery("SELECT enabled,DATE(first_capture_at) FROM metric_capture_state")) { assertThat(rs.next()).isTrue(); assertThat(rs.getBoolean(1)).isFalse(); assertThat(rs.getString(2)).isEqualTo("2026-11-18"); }

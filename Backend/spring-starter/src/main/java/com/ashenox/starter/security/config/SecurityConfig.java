@@ -138,6 +138,8 @@ public class SecurityConfig  {
                         .hasAnyRole("SUPER_ADMIN", "ADMIN", "USER")
                         .requestMatchers("/api/catalog/offers", "/api/catalog/offers/**")
                         .hasAnyRole("SUPER_ADMIN", "ADMIN", "USER")
+                        .requestMatchers("/api/catalog/combos", "/api/catalog/combos/**")
+                        .hasAnyRole("SUPER_ADMIN", "ADMIN", "USER")
 
 
                         .requestMatchers(HttpMethod.POST, "/api/auth/mfa/login/verify",
