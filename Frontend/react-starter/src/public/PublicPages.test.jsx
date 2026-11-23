@@ -4,7 +4,8 @@ import { StrictMode } from 'react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRouter } from '../app/AppRouter.jsx'
-import { getPublicCatalog, getPublicProducts, getPublicProduct, getRelatedProducts, getPublicOffers } from './publicService.js'
+import { ApiClientError } from '../services/ApiClientError.js'
+import { getPublicCatalog, getPublicProducts, getPublicProduct, getRelatedProducts, getPublicOffers, getPublicCombos, getPublicCombo } from './publicService.js'
 
 const instrumentation = vi.hoisted(() => ({
   sample: vi.fn(), confirmedAt: vi.fn(), viewSession: vi.fn(), touchActivity: vi.fn(), sendEvent: vi.fn(),
@@ -15,10 +16,19 @@ vi.mock('../metrics/metricsService.js', async (load) => {
   return { ...original, metricsService: { ...original.metricsService, sendEvent: instrumentation.sendEvent } }
 })
 
-vi.mock('./publicService.js', () => ({ getPublicCatalog: vi.fn(), getPublicProducts: vi.fn(), getPublicProduct: vi.fn(), getRelatedProducts: vi.fn(), getPublicOffers: vi.fn() }))
+vi.mock('./publicService.js', () => ({ getPublicCatalog: vi.fn(), getPublicProducts: vi.fn(), getPublicProduct: vi.fn(), getRelatedProducts: vi.fn(), getPublicOffers: vi.fn(), getPublicCombos: vi.fn(), getPublicCombo: vi.fn() }))
 
 const catalog = { categories: [{ id: 3, nombre: 'Materiales', descripcion: 'Cemento y áridos', icono: 'materiales', activo: true }, { id: 4, nombre: 'Herramientas', descripcion: '', icono: 'tools', activo: true }], subcategories: [{ id: 11, categoriaId: 3, nombre: 'Cementos' }], facets: [{ id: 8, name: 'Marca', values: ['Acme'] }, { id: 9, name: 'Color', values: ['Gris'] }] }
 const product = { id: 7, nombre: 'Cemento Portland', categoriaId: 3, precioReferencia: 1200, disponible: true, primaryThumbnailUrl: null, selectedVariantId: 12 }
+const combo = { id: 7, nombre: 'Combo de obra', precioReferencia: 12345.5, primaryThumbnailUrl: '/portada-miniatura.webp' }
+const comboDetail = { ...combo, descripcion: 'Dos bolsas de cemento\nUna pala', images: [
+  { id: 21, position: 1, primary: false, thumbnailUrl: '/segunda-miniatura.webp', detailUrl: '/segunda.webp' },
+  { id: 11, position: 2, primary: true, thumbnailUrl: '/portada-miniatura.webp', detailUrl: '/portada.webp' },
+] }
+
+function comboPage(content = [], { page = 0, size = 20, totalElements = content.length } = {}) {
+  return { content, page, size, totalElements, totalPages: Math.ceil(totalElements / size) }
+}
 
 function renderRoute(path) { return render(<MemoryRouter initialEntries={[path]}><AppRouter /></MemoryRouter>) }
 
@@ -46,6 +56,8 @@ describe('catálogo público', () => {
     getPublicCatalog.mockResolvedValue(catalog)
     getPublicProducts.mockResolvedValue({ content: [product], page: 0, size: 20, totalElements: 1, totalPages: 1 })
     getPublicOffers.mockResolvedValue({ content: [], page: 0, size: 6, totalElements: 0, totalPages: 0 })
+    getPublicCombos.mockResolvedValue(comboPage())
+    getPublicCombo.mockResolvedValue(comboDetail)
     getRelatedProducts.mockResolvedValue({ content: [] })
     getPublicProduct.mockResolvedValue({ ...product, descripcion: 'Para obra', images: [], caracteristicas: [], variantes: [{ id: 12, precioReferencia: 1200, disponible: true, caracteristicaNombre: 'Color', valor: 'Gris' }, { id: 13, precioReferencia: 1500, disponible: false, caracteristicaNombre: 'Color', valor: 'Blanco' }] })
   })
@@ -187,15 +199,18 @@ describe('catálogo público', () => {
     expect(offers).toHaveAttribute('aria-current', 'page')
   })
 
-  it('ubica Contacto después de ofertas en desktop y cierra el mega menú', async () => {
+  it('ubica Combos entre Ofertas y Contacto en escritorio y cierra el mega menú', async () => {
     const user = userEvent.setup()
     renderRoute('/')
     const nav = screen.getByRole('navigation', { name: 'Navegación pública' })
     const categoriesLink = within(nav).getByRole('link', { name: 'Categorías' })
     const offers = within(nav).getByRole('link', { name: 'NUESTRAS OFERTAS' })
+    const combos = within(nav).getByRole('link', { name: 'Combos' })
     const contact = within(nav).getByRole('link', { name: 'Contacto' })
     expect(contact).toHaveAttribute('href', '/contacto')
-    expect(offers.nextElementSibling).toBe(contact)
+    expect(offers.nextElementSibling).toBe(combos)
+    expect(combos.nextElementSibling).toBe(contact)
+    expect(combos).toHaveAttribute('href', '/combos')
     expect(screen.getByRole('banner').querySelector('.site-main-header .site-offers-mobile')).toHaveAttribute('href', '/ofertas')
     fireEvent.mouseEnter(categoriesLink)
     expect(await within(nav).findByRole('link', { name: 'Cementos' })).toBeInTheDocument()
@@ -204,6 +219,12 @@ describe('catálogo público', () => {
     await user.click(within(nav).getByRole('button', { name: 'Desplegar categorías' }))
     expect(within(nav).getByRole('link', { name: 'Cementos' })).toBeInTheDocument()
     await user.tab()
+    expect(offers).toHaveFocus()
+    await user.tab()
+    expect(combos).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('heading', { name: 'Combos', level: 1 })).toBeInTheDocument()
+    expect(combos).toHaveAttribute('aria-current', 'page')
     await user.tab()
     expect(contact).toHaveFocus()
     expect(within(nav).queryByRole('link', { name: 'Cementos' })).not.toBeInTheDocument()
@@ -224,11 +245,14 @@ describe('catálogo público', () => {
 
   it('abre el panel móvil, expande una categoría completa y cierra con Escape', async () => {
     const user = userEvent.setup()
+    getPublicCatalog.mockResolvedValueOnce({ ...catalog, subcategories: [...catalog.subcategories, { id: 12, categoriaId: 3, nombre: 'Portland', subcategoriaPadreId: 11 }] })
     renderRoute('/')
     await user.click(screen.getByRole('button', { name: 'Abrir menú' }))
     const dialog = screen.getByRole('dialog', { name: 'Menú' })
     await user.click(within(dialog).getByRole('button', { name: 'Materiales' }))
-    expect(within(dialog).getByRole('link', { name: 'Ver todos' })).toHaveAttribute('href', '/catalog?categoriaId=3')
+    const viewAll = within(dialog).getByRole('link', { name: 'Ver todos' })
+    expect(viewAll).toHaveAttribute('href', '/catalog?categoriaId=3')
+    expect(within(viewAll.parentElement).getAllByRole('link').map((link) => link.textContent)).toEqual(['Cementos', 'Portland', 'Ver todos'])
     expect(within(dialog).getByRole('link', { name: 'Cementos' })).toHaveAttribute('href', '/catalog?categoriaId=3&subcategoriaId=11')
     expect(within(dialog).getByRole('link', { name: 'Herramientas' })).toHaveAttribute('href', '/catalog?categoriaId=4')
     await user.keyboard('{Escape}')
@@ -256,6 +280,7 @@ describe('catálogo público', () => {
     const nav = within(dialog).getByRole('navigation', { name: 'Navegación móvil' })
     const links = within(nav).getAllByRole('link')
     expect(links[0]).toHaveAttribute('href', '/ofertas')
+    expect(links[1]).toHaveAttribute('href', '/combos')
     const contact = within(nav).getByRole('link', { name: 'Contacto' })
     expect(links.at(-1)).toBe(contact)
     expect(nav.lastElementChild).toBe(contact)
@@ -263,6 +288,8 @@ describe('catálogo público', () => {
     const offers = within(nav).getByRole('link', { name: 'NUESTRAS OFERTAS' })
     await user.tab()
     expect(offers).toHaveFocus()
+    await user.tab()
+    expect(links[1]).toHaveFocus()
     await user.tab()
     expect(within(nav).getByRole('button', { name: 'Materiales' })).toHaveFocus()
     within(nav).getByRole('link', { name: 'Herramientas' }).focus()
@@ -275,7 +302,13 @@ describe('catálogo público', () => {
     await user.click(screen.getByRole('button', { name: 'Abrir menú' }))
     const offersDialog = screen.getByRole('dialog', { name: 'Menú' })
     expect(within(offersDialog).getByRole('link', { name: 'NUESTRAS OFERTAS' })).toHaveAttribute('aria-current', 'page')
-    await user.click(within(offersDialog).getByRole('link', { name: 'Contacto' }))
+    await user.click(within(offersDialog).getByRole('link', { name: 'Combos' }))
+    expect(await screen.findByRole('heading', { name: 'Combos', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Abrir menú' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Abrir menú' }))
+    const combosDialog = screen.getByRole('dialog', { name: 'Menú' })
+    expect(within(combosDialog).getByRole('link', { name: 'Combos' })).toHaveAttribute('aria-current', 'page')
+    await user.click(within(combosDialog).getByRole('link', { name: 'Contacto' }))
     expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Encontranos en General Roca' })).toBeInTheDocument()
   })
@@ -622,6 +655,180 @@ describe('catálogo público', () => {
     getPublicOffers.mockRejectedValue(new Error('network'))
     renderRoute('/ofertas')
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar las ofertas')
+  })
+
+  it('ubica la cuadrícula de Inicio entre Ofertas y Categorías y muestra como máximo seis combos en orden', async () => {
+    const combos = Array.from({ length: 7 }, (_, index) => ({ ...combo, id: 20 - index, nombre: `Combo ${20 - index}` }))
+    getPublicCombos.mockResolvedValue(comboPage(combos, { size: 6 }))
+    const { container } = renderRoute('/')
+    const section = screen.getByRole('region', { name: 'Encontrá tu combo ideal' })
+    const cards = await within(section).findAllByRole('article')
+    expect(getPublicCombos).toHaveBeenCalledWith(0, 6, { signal: expect.any(AbortSignal) })
+    expect(section.previousElementSibling).toBe(container.querySelector('.home-offers'))
+    expect(section.nextElementSibling).toBe(container.querySelector('.home-categories'))
+    expect(within(section).getByText('Aprovechá cada compra')).toBeVisible()
+    expect(within(section).getByText('Productos que van juntos para que compres fácil y ahorres más.')).toBeVisible()
+    expect(cards.map((card) => within(card).getByRole('heading').textContent)).toEqual(combos.slice(0, 6).map(({ nombre }) => nombre))
+    expect(within(cards[0]).getByRole('link')).toHaveAttribute('href', '/combos/20')
+    expect(within(cards[0]).getByText(/12\.345,5/)).toBeVisible()
+    expect(within(cards[0]).getByAltText('')).toHaveAttribute('src', combo.primaryThumbnailUrl)
+    expect(within(section).getByRole('link', { name: /Ver todos los combos/ })).toHaveAttribute('href', '/combos')
+  })
+
+  it('reintenta el bloque de Inicio, permite usar Ofertas y Categorías y se oculta si no hay combos', async () => {
+    const user = userEvent.setup()
+    getPublicCombos.mockRejectedValueOnce(new ApiClientError())
+    renderRoute('/')
+    const section = screen.getByRole('region', { name: 'Encontrá tu combo ideal' })
+    expect(within(section).getByRole('status')).toHaveTextContent('Cargando combos')
+    expect(await within(section).findByRole('alert')).toHaveTextContent('No pudimos cargar los combos')
+    expect(screen.getByRole('link', { name: /Ver todas las ofertas/ })).toBeVisible()
+    expect(screen.getByRole('link', { name: /Ver todas las categorías/ })).toBeVisible()
+    await user.click(within(section).getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(section).not.toBeInTheDocument())
+    expect(getPublicCombos).toHaveBeenCalledTimes(2)
+    expect(getPublicOffers).toHaveBeenCalledTimes(1)
+    expect(getPublicCatalog).toHaveBeenCalledTimes(1)
+    const nav = screen.getByRole('navigation', { name: 'Navegación pública' })
+    expect(within(nav).getByRole('link', { name: 'Combos' })).toBeVisible()
+  })
+
+  it('pagina combos de a veinte y conserva la página en el historial y al abrir una ficha', async () => {
+    const user = userEvent.setup()
+    const firstPage = Array.from({ length: 20 }, (_, index) => ({ ...combo, id: index + 100, nombre: `Combo ${index + 100}` }))
+    getPublicCombos.mockImplementation((page) => Promise.resolve(comboPage(page === 0 ? firstPage : [combo], { page, totalElements: 21 })))
+    render(<MemoryRouter initialEntries={['/combos']}><AppRouter /><HistoryBack /></MemoryRouter>)
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando combos')
+    const main = screen.getByRole('main')
+    expect(await within(main).findAllByRole('article')).toHaveLength(20)
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }))
+    expect(await screen.findByRole('heading', { name: combo.nombre })).toBeVisible()
+    expect(getPublicCombos).toHaveBeenLastCalledWith(1, 20, { signal: expect.any(AbortSignal) })
+    expect(screen.getByText('Página 2 de 2')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
+    await user.click(within(main).getByRole('link', { name: new RegExp(combo.nombre) }))
+    expect(await screen.findByRole('heading', { name: combo.nombre, level: 1 })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Volver en historial' }))
+    expect(await screen.findByText('Página 2 de 2')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Anterior' }))
+    expect(await screen.findByText('Página 1 de 2')).toBeVisible()
+    expect(getPublicCombos).toHaveBeenLastCalledWith(0, 20, { signal: expect.any(AbortSignal) })
+  })
+
+  it.each([
+    [[combo], combo.nombre],
+    [[], 'Por el momento no hay combos disponibles.'],
+  ])('reemplaza una página de combos fuera de rango por la primera', async (content, expected) => {
+    const user = userEvent.setup()
+    getPublicCombos.mockImplementation((page) => Promise.resolve(comboPage(page === 0 ? content : [], { page, totalElements: content.length })))
+    render(<MemoryRouter initialEntries={['/contacto', '/combos?page=3']} initialIndex={1}><AppRouter /><HistoryBack /></MemoryRouter>)
+    expect(await screen.findByText(expected)).toBeVisible()
+    expect(getPublicCombos.mock.calls.map(([page, size]) => [page, size])).toEqual([[3, 20], [0, 20]])
+    await user.click(screen.getByRole('button', { name: 'Volver en historial' }))
+    expect(await screen.findByRole('heading', { name: 'Encontranos en General Roca' })).toBeVisible()
+  })
+
+  it('reintenta la misma página del listado cuando falla la consulta', async () => {
+    const user = userEvent.setup()
+    getPublicCombos.mockRejectedValueOnce(new ApiClientError({ status: 503 }))
+    getPublicCombos.mockResolvedValueOnce(comboPage([combo], { page: 1, totalElements: 21 }))
+    renderRoute('/combos?page=1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar los combos')
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('Página 2 de 2')).toBeVisible()
+    expect(getPublicCombos.mock.calls.map(([page]) => page)).toEqual([1, 1])
+  })
+
+  it('descarta una respuesta de listado que llega después de navegar a otra página', async () => {
+    const user = userEvent.setup()
+    let resolvePreviousPage
+    getPublicCombos.mockReturnValueOnce(new Promise((resolve) => { resolvePreviousPage = resolve }))
+    getPublicCombos.mockResolvedValueOnce(comboPage([combo]))
+    renderRoute('/combos?page=1')
+    const oldSignal = getPublicCombos.mock.calls[0][2].signal
+    const nav = screen.getByRole('navigation', { name: 'Navegación pública' })
+    await user.click(within(nav).getByRole('link', { name: 'Combos' }))
+    expect(await screen.findByRole('heading', { name: combo.nombre })).toBeVisible()
+    expect(oldSignal.aborted).toBe(true)
+    await act(async () => resolvePreviousPage(comboPage([{ ...combo, nombre: 'Página anterior' }], { page: 1, totalElements: 21 })))
+    expect(screen.queryByText('Página anterior')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: combo.nombre })).toBeVisible()
+  })
+
+  it('abre una ficha compartida, protege los SKU y permite seleccionar fotos por teclado', async () => {
+    const user = userEvent.setup()
+    getPublicCombo.mockResolvedValueOnce({ ...comboDetail, skus: ['SKU-Z', 'SKU-A'] })
+    renderRoute('/combos/7')
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando combo')
+    expect(await screen.findByRole('heading', { name: combo.nombre, level: 1 })).toBeVisible()
+    expect(getPublicCombo).toHaveBeenCalledWith('7', { signal: expect.any(AbortSignal) })
+    expect(screen.getByText(/12\.345,5/)).toBeVisible()
+    expect(screen.getByText('Precio orientativo por combo')).toBeVisible()
+    expect(screen.getByText(/Dos bolsas de cemento/).textContent).toBe(comboDetail.descripcion)
+    const main = screen.getByRole('main')
+    expect(within(main).queryByRole('heading', { name: 'Códigos SKU' })).not.toBeInTheDocument()
+    expect(within(main).queryByText(/SKU-[ZA]/)).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Combo de obra, foto 2' })).toHaveAttribute('src', '/portada.webp')
+    const photos = screen.getByRole('group', { name: 'Fotos del combo' })
+    const [first, primary] = within(photos).getAllByRole('button')
+    expect(primary).toHaveAttribute('aria-current', 'true')
+    first.focus()
+    await user.keyboard('{Enter}')
+    const selected = screen.getByRole('img', { name: 'Combo de obra, foto 1' })
+    expect(selected).toHaveAttribute('src', '/segunda.webp')
+    expect(first).toHaveAttribute('aria-current', 'true')
+    fireEvent.error(selected)
+    expect(screen.getByRole('img', { name: 'Imagen no disponible' })).toBeVisible()
+    expect(within(main).queryByRole('button', { name: /carrito|presupuesto/i })).not.toBeInTheDocument()
+  })
+
+  it('distingue un error recuperable de una ficha retirada y permite volver al listado', async () => {
+    const user = userEvent.setup()
+    getPublicCombo.mockRejectedValueOnce(new ApiClientError())
+    getPublicCombo.mockRejectedValueOnce(new ApiClientError({ status: 404 }))
+    renderRoute('/combos/7')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar el combo')
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'Combo no disponible' })).toBeVisible()
+    expect(getPublicCombo).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Ver los combos publicados' }))
+    expect(await screen.findByText('Por el momento no hay combos disponibles.')).toBeVisible()
+  })
+
+  it('cancela una ficha pendiente y reinicia la galería al abrir otro combo', async () => {
+    const user = userEvent.setup()
+    let resolvePreviousDetail
+    getPublicCombo.mockReturnValueOnce(new Promise((resolve) => { resolvePreviousDetail = resolve }))
+    getPublicCombo.mockResolvedValueOnce({ ...comboDetail, id: 8, nombre: 'Combo alternativo', images: [] })
+    render(<MemoryRouter initialEntries={['/combos/8', '/combos/7']} initialIndex={1}><AppRouter /><HistoryBack /></MemoryRouter>)
+    const oldSignal = getPublicCombo.mock.calls[0][1].signal
+    await user.click(screen.getByRole('button', { name: 'Volver en historial' }))
+    expect(await screen.findByRole('heading', { name: 'Combo alternativo' })).toBeVisible()
+    expect(screen.getByRole('img', { name: 'Imagen no disponible' })).toBeVisible()
+    expect(oldSignal.aborted).toBe(true)
+    await act(async () => resolvePreviousDetail(comboDetail))
+    expect(screen.queryByText(combo.nombre)).not.toBeInTheDocument()
+  })
+
+  it('excluye combos de la búsqueda y de las vistas de producto aun cuando coincide su ID', async () => {
+    enableMetrics()
+    const user = userEvent.setup()
+    renderRoute('/combos/7')
+    expect(await screen.findByRole('heading', { name: combo.nombre })).toBeVisible()
+    expect(instrumentation.sendEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PRODUCT_VIEW' }), expect.anything())
+
+    await user.type(screen.getByRole('textbox', { name: 'Buscar productos o marcas' }), combo.nombre)
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+    expect(await screen.findByRole('heading', { name: product.nombre })).toBeVisible()
+    expect(getPublicProducts).toHaveBeenCalledWith(expect.objectContaining({ q: combo.nombre }), expect.anything())
+    expect(getPublicCombos).not.toHaveBeenCalled()
+    expect(screen.queryByRole('heading', { name: combo.nombre })).not.toBeInTheDocument()
+    const result = screen.getByRole('heading', { name: product.nombre }).closest('a')
+    await user.click(result)
+    await waitFor(() => expect(instrumentation.sendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'PRODUCT_VIEW', productId: 7 }), expect.anything()))
+    expect(instrumentation.sendEvent.mock.calls.filter(([event]) => event.type === 'PRODUCT_VIEW')).toHaveLength(1)
   })
 
   it('muestra precio tachado y porcentaje de la variante seleccionada, incluso menor a 1 %', async () => {

@@ -20,6 +20,8 @@ import { PublicOnlyRoute } from './PublicOnlyRoute.jsx'
 import { PublicLayout } from '../public/PublicLayout.jsx'
 import { HomePage } from '../public/HomePage.jsx'
 import { OffersPage } from '../public/OffersPage.jsx'
+import { CombosPage } from '../public/CombosPage.jsx'
+import { ComboDetailPage } from '../public/ComboDetailPage.jsx'
 import { ContactPage } from '../public/ContactPage.jsx'
 import { AboutPage } from '../public/AboutPage.jsx'
 import { aboutPagePublished } from '../public/aboutContent.js'
@@ -37,6 +39,8 @@ export function AppRouter() {
         {import.meta.env.DEV && <Route path="/quienes-somos/vista-previa" element={<AboutPage content={{ ...aboutPreviewContent, preview: true }} />} />}
         <Route path="/catalog" element={<CatalogPage />} />
         <Route path="/ofertas" element={<OffersPage />} />
+        <Route path="/combos" element={<CombosPage />} />
+        <Route path="/combos/:id" element={<ComboDetailPage />} />
         <Route path="/products/:id" element={<ProductDetailPage />} />
       </Route>
       <Route element={<PublicOnlyRoute />}>

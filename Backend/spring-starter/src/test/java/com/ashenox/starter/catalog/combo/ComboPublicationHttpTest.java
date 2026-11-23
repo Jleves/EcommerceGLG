@@ -89,7 +89,12 @@ class ComboPublicationHttpTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.estado").value("PUBLISHED"));
-        mvc.perform(get(PUBLIC + "/" + id)).andExpect(status().isOk());
+        mvc.perform(get(PUBLIC + "/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.skus").doesNotHaveJsonPath());
+        mvc.perform(get(ADMIN + "/" + id).with(user("staff").roles(role.name())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.skus[0]").value("PALA"))
+                .andExpect(jsonPath("$.skus[1]").value("TUBO"));
 
         mvc.perform(delete(ADMIN + "/" + id).with(user("staff").roles(role.name())).with(csrf()))
                 .andExpect(status().isNoContent());
@@ -106,6 +111,9 @@ class ComboPublicationHttpTest {
     void mutationsRequireCatalogRoleAndCsrfAndPublicRoutesAreGetOnly() throws Exception {
         long id = draft("Permisos");
         photo(id, 1);
+        mvc.perform(get(ADMIN + "/" + id)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ADMIN + "/" + id).with(user("visitor").roles("OTHER")))
+                .andExpect(status().isForbidden());
         mvc.perform(publication(id, PUBLISH).with(csrf())).andExpect(status().isUnauthorized());
         mvc.perform(delete(ADMIN + "/" + id).with(csrf())).andExpect(status().isUnauthorized());
         mvc.perform(publication(id, PUBLISH).with(user("visitor").roles("OTHER")).with(csrf()))
@@ -185,7 +193,7 @@ class ComboPublicationHttpTest {
         assertThat(publishedAt(first)).isAfter(FIRST.plusDays(1));
         mvc.perform(get(PUBLIC)).andExpect(jsonPath("$.content[0].id").value(first));
         mvc.perform(get(PUBLIC + "/" + first)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.skus[0]").value("Z"))
+                .andExpect(jsonPath("$.skus").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.images[1].id").value(newCover.getId()));
     }
 
@@ -212,7 +220,7 @@ class ComboPublicationHttpTest {
                 .andExpect(jsonPath("$.content[0].id").value(higherId))
                 .andExpect(jsonPath("$.content[0].primaryThumbnailUrl").value(CDN + cover.thumbnailKey()))
                 .andExpect(jsonPath("$.content[0].descripcion").doesNotExist())
-                .andExpect(jsonPath("$.content[0].skus").doesNotExist())
+                .andExpect(jsonPath("$.content[0].skus").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.content[0].images").doesNotExist())
                 .andExpect(jsonPath("$.content[1].id").value(olderId));
         verify(images).findByComboIdInAndStatusAndPrimaryTrue(List.of(higherId, olderId), ComboImage.Status.PUBLISHED);
@@ -230,8 +238,7 @@ class ComboPublicationHttpTest {
                 .andExpect(jsonPath("$.nombre").value("Alto"))
                 .andExpect(jsonPath("$.descripcion").value("Pala y tubo"))
                 .andExpect(jsonPath("$.precioReferencia").value(10))
-                .andExpect(jsonPath("$.skus[0]").value("PALA"))
-                .andExpect(jsonPath("$.skus[1]").value("TUBO"))
+                .andExpect(jsonPath("$.skus").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.estado").doesNotExist())
                 .andExpect(jsonPath("$.images.length()").value(2))
                 .andExpect(jsonPath("$.images[0].position").value(1))

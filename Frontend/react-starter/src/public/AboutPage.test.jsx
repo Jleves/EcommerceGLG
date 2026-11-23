@@ -6,9 +6,9 @@ import { AboutPage } from './AboutPage.jsx'
 import { aboutPagePublished } from './aboutContent.js'
 import { DesktopCategoryNavigation, MobileCategoryNavigation } from './CategoryNavigation.jsx'
 import { aboutPreviewContent } from './aboutPreviewContent.js'
-import { getPublicCatalog, getPublicOffers } from './publicService.js'
+import { getPublicCatalog, getPublicCombos, getPublicOffers } from './publicService.js'
 
-vi.mock('./publicService.js', () => ({ getPublicCatalog: vi.fn(), getPublicOffers: vi.fn() }))
+vi.mock('./publicService.js', () => ({ getPublicCatalog: vi.fn(), getPublicCombos: vi.fn(), getPublicOffers: vi.fn() }))
 
 const approvedContent = {
   heroPhoto: { src: '/equipo.webp', alt: 'Equipo de GLG en el corralón' },
@@ -21,6 +21,7 @@ describe('Quiénes somos', () => {
   it('mantiene la ruta y sus enlaces ocultos mientras falta contenido aprobado', async () => {
     getPublicCatalog.mockResolvedValue({ categories: [], subcategories: [], facets: [] })
     getPublicOffers.mockResolvedValue({ content: [], page: 0, size: 6, totalElements: 0, totalPages: 0 })
+    getPublicCombos.mockResolvedValue({ content: [], page: 0, size: 6, totalElements: 0, totalPages: 0 })
     expect(aboutPagePublished).toBe(false)
     render(<MemoryRouter initialEntries={['/quienes-somos']}><AppRouter /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: 'Los materiales de tu próxima historia.' })).toBeInTheDocument()

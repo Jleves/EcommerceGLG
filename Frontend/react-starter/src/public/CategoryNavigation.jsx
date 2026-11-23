@@ -32,6 +32,7 @@ export function DesktopCategoryNavigation({ catalog, showAbout = false }) {
       <Link className="site-nav-link" to="/catalog" ref={triggerRef} onMouseEnter={() => setOpen(true)} onClick={() => setOpen(false)}>Categorías</Link>
       <button className="site-nav-chevron" type="button" aria-label="Desplegar categorías" aria-expanded={open} onMouseEnter={() => setOpen(true)} onClick={() => setOpen(true)}><IconChevronDown size={17} /></button>
       <Link className="site-nav-offers" to="/ofertas" aria-current={location.pathname === '/ofertas' ? 'page' : undefined} onMouseEnter={() => setOpen(false)} onFocus={() => setOpen(false)}>NUESTRAS OFERTAS</Link>
+      <Link className="site-nav-combos" to="/combos" aria-current={location.pathname === '/combos' ? 'page' : undefined} onMouseEnter={() => setOpen(false)} onFocus={() => setOpen(false)}>Combos</Link>
       <Link className="site-nav-contact" to="/contacto" aria-current={location.pathname === '/contacto' ? 'page' : undefined} onMouseEnter={() => setOpen(false)} onFocus={() => setOpen(false)}>Contacto</Link>
       {open && <div className="site-nav-menu">
         {catalog.loading ? <p role="status">Cargando categorías…</p> : catalog.error ? <p role="alert">No pudimos cargar las categorías.</p> : categories.length === 0 ? <p>No hay categorías disponibles.</p> : categories.map((category) => {
@@ -97,6 +98,7 @@ export function MobileCategoryNavigation({ catalog, showAbout = false }) {
         <div className="mobile-menu-heading"><strong>Menú</strong><button type="button" aria-label="Cerrar menú" onClick={() => setOpen(false)}><IconX size={22} /></button></div>
         <nav className="mobile-menu-categories" aria-label="Navegación móvil">
           <Link className="mobile-menu-offers" to="/ofertas" aria-current={location.pathname === '/ofertas' ? 'page' : undefined} onClick={() => setOpen(false)}>NUESTRAS OFERTAS</Link>
+          <Link className="mobile-category-link mobile-menu-combos" to="/combos" aria-current={location.pathname === '/combos' ? 'page' : undefined} onClick={() => setOpen(false)}>Combos</Link>
           {showAbout && <Link className="mobile-category-link mobile-about-link" to="/quienes-somos" onClick={() => setOpen(false)}>Quiénes somos</Link>}
           <h2 className="mobile-menu-section-title">Categorías</h2>
           {catalog.loading ? <p role="status">Cargando categorías…</p> : catalog.error ? <p role="alert">No pudimos cargar las categorías.</p> : categories.length === 0 ? <p>No hay categorías disponibles.</p> : categories.map((category) => {
@@ -105,8 +107,8 @@ export function MobileCategoryNavigation({ catalog, showAbout = false }) {
               {subcategories.length > 0 ? <>
                 <button className="mobile-category-toggle" type="button" aria-expanded={expanded === category.id} onClick={() => setExpanded(expanded === category.id ? null : category.id)}>{category.nombre}<IconChevronDown size={18} /></button>
                 {expanded === category.id && <div className="mobile-subcategories">
-                  <Link to={categoryUrl(category.id)} onClick={() => setOpen(false)}>Ver todos</Link>
                   {subcategories.map((subcategory) => <Fragment key={subcategory.id}><Link to={subcategoryUrl(category.id, subcategory.id)} onClick={() => setOpen(false)}>{subcategory.nombre}</Link>{descendantsOf(catalog, subcategory.id).map((child) => <Link key={child.id} style={{ paddingLeft: '1rem' }} to={subcategoryUrl(category.id, child.id)} onClick={() => setOpen(false)}>{child.nombre}</Link>)}</Fragment>)}
+                  <Link to={categoryUrl(category.id)} onClick={() => setOpen(false)}>Ver todos</Link>
                 </div>}
               </> : <Link className="mobile-category-link" to={categoryUrl(category.id)} onClick={() => setOpen(false)}>{category.nombre}</Link>}
             </div>

@@ -5,7 +5,8 @@ import { resolveCategoryIcon } from '../catalog/categories/icons/categoryIcons.j
 import { brandLogos, campaignPhotos, whatsappNumber } from './publicConfig.js'
 import { SubscriptionForms } from './SubscriptionForms.jsx'
 import { ProductCard } from './ProductCard.jsx'
-import { getPublicOffers } from './publicService.js'
+import { ComboCard } from './ComboCard.jsx'
+import { getPublicCombos, getPublicOffers } from './publicService.js'
 
 const heroFirstPart = 'Los materiales'
 const heroTitle = `${heroFirstPart} de tu próxima historia.`
@@ -101,6 +102,48 @@ function CampaignCarousel() {
   )
 }
 
+const homeComboLimit = 6
+
+function HomeCombos() {
+  const [result, setResult] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getPublicCombos(0, homeComboLimit, { signal: controller.signal }).then(
+      (data) => { if (!controller.signal.aborted) setResult({ data }) },
+      (error) => { if (!controller.signal.aborted) setResult({ error }) },
+    )
+    return () => controller.abort()
+  }, [attempt])
+
+  function retry() {
+    setResult(null)
+    setAttempt((current) => current + 1)
+  }
+
+  if (result?.data?.content.length === 0) return null
+
+  return <section className="home-combos" aria-labelledby="home-combos-title">
+    <div className="public-container">
+      <div className="section-heading">
+        <div>
+          <span className="eyebrow">Aprovechá cada compra</span>
+          <h2 id="home-combos-title">Encontrá tu combo ideal</h2>
+          <p>Productos que van juntos para que compres fácil y ahorres más.</p>
+        </div>
+        <div className="category-actions"><Link to="/combos">Ver todos los combos →</Link></div>
+      </div>
+      {!result ? <p role="status">Cargando combos…</p> : result.error ? <div className="combo-error">
+        <p role="alert">No pudimos cargar los combos.</p>
+        <button type="button" className="accent-button" onClick={retry}>Reintentar</button>
+      </div> : <div className="product-grid">
+        {result.data.content.slice(0, homeComboLimit).map((combo) => <ComboCard key={combo.id} combo={combo} heading="h3" />)}
+      </div>}
+    </div>
+  </section>
+}
+
 export function HomePage() {
   const { catalog } = useOutletContext()
   const categories = catalog.data?.categories ?? []
@@ -150,9 +193,10 @@ export function HomePage() {
       <article><IconBrandWhatsapp aria-hidden="true" /><div><h2>WhatsApp</h2><p>{whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer">Te ayudamos con tu compra.</a> : 'Te ayudamos con tu compra.'}</p></div></article>
       <article><IconBuildingStore aria-hidden="true" /><div><h2>Sucursal</h2><p><Link to="/contacto">Visitá nuestro local en General Roca.</Link></p></div></article>
     </div></section>
-    <section className="home-offers"><div className="public-container"><div className="section-heading"><div><span className="eyebrow">Precios especiales</span><h2>Ofertas para tu obra</h2><p>Conocé los materiales con descuento.</p></div><div className="category-actions"><Link to="/ofertas">Ver todas las ofertas →</Link>{(offers.data?.content.length ?? 0) > 1 && <div className="category-controls" aria-label="Desplazar ofertas"><button type="button" onClick={() => moveOfferRail(-1)} disabled={!offerRailPosition.previous} aria-label="Ofertas anteriores"><IconArrowLeft size={18} aria-hidden="true" /></button><button type="button" onClick={() => moveOfferRail(1)} disabled={!offerRailPosition.next} aria-label="Ofertas siguientes"><IconArrowRight size={18} aria-hidden="true" /></button></div>}</div></div>
+    <section className="home-offers"><div className="public-container"><div className="section-heading"><div><span className="eyebrow">Oportunidades para aprovechar</span><h2>Eso que buscás, a mejor precio</h2><p>Descubrí las ofertas y llevate más por menos.</p></div><div className="category-actions"><Link to="/ofertas">Ver todas las ofertas →</Link>{(offers.data?.content.length ?? 0) > 1 && <div className="category-controls" aria-label="Desplazar ofertas"><button type="button" onClick={() => moveOfferRail(-1)} disabled={!offerRailPosition.previous} aria-label="Ofertas anteriores"><IconArrowLeft size={18} aria-hidden="true" /></button><button type="button" onClick={() => moveOfferRail(1)} disabled={!offerRailPosition.next} aria-label="Ofertas siguientes"><IconArrowRight size={18} aria-hidden="true" /></button></div>}</div></div>
       {offers.loading ? <p role="status">Cargando ofertas…</p> : offers.error ? <p role="alert">No pudimos cargar las ofertas. Probá nuevamente más tarde.</p> : offers.data.content.length === 0 ? <p>Todavía no hay ofertas disponibles.</p> : <div className="offer-rail" ref={offerRailRef} aria-label="Ofertas destacadas">{offers.data.content.map((product) => <ProductCard key={product.id} product={product} />)}</div>}
     </div></section>
+    <HomeCombos />
     <section className="home-categories"><div className="public-container"><div className="section-heading"><div><span className="eyebrow">Explorá por categoría</span><h2>Todo para tu obra</h2><p>Elegí lo que necesitás y encontrá materiales para cada proyecto.</p></div><div className="category-actions"><Link to="/catalog">Ver todas las categorías →</Link></div></div>
       {catalog.loading ? <p role="status">Cargando categorías…</p> : catalog.error ? <p role="alert">No pudimos cargar las categorías. Probá nuevamente más tarde.</p> : categories.length === 0 ? <p>Todavía no hay categorías disponibles.</p> : <div className="category-ground"><div className="category-grid" aria-label="Categorías disponibles">{visibleCategories.map((category) => { const { Icon } = resolveCategoryIcon(category.icono); return <div className="category-stone" key={category.id}><Link className="category-card" to={`/catalog?categoriaId=${category.id}`}><span className="category-fasteners" aria-hidden="true"><i /><i /><i /><i /></span><div className="category-art"><Icon size={42} stroke={1.3} aria-hidden="true" /></div><div className="category-label"><strong>{category.nombre}</strong></div></Link></div> })}</div></div>}
     </div></section>

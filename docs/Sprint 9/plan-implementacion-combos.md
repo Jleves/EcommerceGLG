@@ -12,13 +12,13 @@ Este documento sigue la [plantilla de planificación por tandas](../../PROMPT_GE
 | --- | --- |
 | Composición | Nombre y descripción obligatorios. En la descripción, el personal indica los artículos y cantidades que incluye **un combo**. Puede combinar artículos que ya vende el corralón con otros que nunca se cargaron en el catálogo. |
 | Precio | Un precio orientativo en pesos argentinos por el combo entero. El personal puede editarlo. Dos combos cuestan dos veces ese importe. Los precios de los productos y variantes del catálogo son independientes. |
-| SKU | Entre uno y cinco códigos manuales, visibles en la ficha y en WhatsApp, en orden de carga. Un código puede coincidir con el de una variante y reutilizarse en distintos combos. Dentro del mismo combo se rechazan duplicados, incluyendo diferencias de mayúsculas o espacios exteriores. |
+| SKU | Entre uno y cinco códigos manuales, en orden de carga y de uso exclusivo del panel de administración. Un código puede coincidir con el de una variante y reutilizarse en distintos combos. Dentro del mismo combo se rechazan duplicados, incluyendo diferencias de mayúsculas o espacios exteriores. |
 | Imágenes | Galería propia de hasta cinco fotos. Para publicar se necesita al menos una foto publicada. La primera es portada por defecto. El personal puede elegir otra y reordenar la galería. |
 | Publicación | El alta crea un borrador oculto. Publicar o reactivar lleva el combo al principio del listado. Editar el precio, la descripción, los códigos o las fotos conserva su posición. La vigencia se controla manualmente. |
 | Fin de la campaña | Pausar oculta la ficha y conserva sus datos y fotos. Eliminar requiere confirmación, retira la ficha y programa la limpieza de sus objetos en S3. |
 | Inicio y navegación | Bloque debajo de Ofertas y antes de Categorías, con hasta seis combos y acceso a todos. Página `/combos`, ficha compartible `/combos/:id` y enlace después de Ofertas en el menú de escritorio y móvil. Sin promociones publicadas, se oculta el bloque del inicio. El menú permanece y la página explica que por el momento no hay combos. |
 | Catálogo y métricas | Los combos tienen su propia sección. Quedan fuera de categorías, características, filtros, buscador de productos y rankings de productos. Las métricas específicas de combos se postergan para otro sprint. |
-| Presupuesto | WhatsApp directo desde la ficha y carrito mixto con productos y otros combos. El mensaje incluye el nombre, cuántos combos se piden y todos sus SKU. El precio orientativo y la descripción se muestran en la web. Antes de abrir WhatsApp se usan los datos vigentes, sin reconfirmación por cambios de precio o composición. |
+| Presupuesto | WhatsApp directo desde la ficha y carrito mixto con productos y otros combos. Cada renglón de combo incluye su nombre y la cantidad pedida. El precio orientativo y la descripción se muestran en la web. Antes de abrir WhatsApp se usan los datos vigentes, sin reconfirmación por cambios de precio o composición. |
 | Permisos | `SUPER_ADMIN`, `ADMIN` y `USER` pueden crear, editar, gestionar fotos, publicar, pausar y eliminar. El visitante anónimo puede consultar los publicados y pedir presupuesto desde la ficha o el carrito. |
 
 ### Por qué se eligió la carga independiente
@@ -88,11 +88,11 @@ sequenceDiagram
     S->>DB: Verificar ficha y portada, actualizar publicación
     U->>F: Abrir desde inicio, listado o enlace
     F->>Q: get(id)
-    Q-->>F: Precio, composición, códigos y galería
+    Q-->>F: Precio, composición y galería
     U->>F: Pedir presupuesto del combo
     F->>Q: get(id) para revalidar
     alt Sigue publicado
-        F-->>U: Abrir WhatsApp con nombre, cantidad y códigos vigentes
+        F-->>U: Abrir WhatsApp con nombre vigente y cantidad
     else Fue pausado o eliminado
         F-->>U: Informar que ya no está publicado
     end
@@ -110,7 +110,7 @@ sequenceDiagram
 | `PUT /api/catalog/combos/{id}/publication` | Publicar, reactivar o pausar. El servidor comprueba los requisitos de publicación. |
 | `/api/catalog/combos/{id}/images` | Listar y subir fotos. Usar `DELETE /{imageId}`, `PUT /{imageId}/primary` y `PUT /order` bajo esta ruta, siguiendo el contrato de productos. Las cargas pasan por el backend. |
 | `GET /api/public/combos` | Página de publicados con ID, nombre, precio y portada. Inicio pide seis. El listado pide veinte por página. Las tarjetas no necesitan traer la galería ni los SKU. |
-| `GET /api/public/combos/{id}` | Ficha con descripción, precio, códigos ordenados y galería. Borrador, pausado, eliminado o ID inexistente devuelven `404` al comprador. |
+| `GET /api/public/combos/{id}` | Ficha con ID, nombre, descripción, precio y galería. Los SKU se consultan mediante la API administrativa. Borrador, pausado, eliminado o ID inexistente devuelven `404` al comprador. |
 | Carrito del navegador | Identidad explícita por tipo. Producto conserva `productId` y `variantId`. Combo usa `comboId`. Las líneas antiguas sin tipo se leen como productos y conservan sus cantidades. |
 
 **Errores.** Datos inválidos devuelven `400`. Conflictos con el estado vigente devuelven `409`, por ejemplo publicar sin foto, intentar una sexta carga o quitar la única foto de un combo publicado. Para cambiar esa única foto se puede subir otra primero o pausar la promoción. Tras un fallo de almacenamiento, el panel permite revisar el resultado y reintentar. Las fotos pendientes quedan fuera de las respuestas públicas.
@@ -227,7 +227,7 @@ sequenceDiagram
     S->>DB: Bloquear combo y verificar al menos una foto publicada
     S->>DB: Guardar estado y fecha de publicación
     P->>Q: get(id)
-    Q->>DB: Consultar ficha publicada, códigos y galería
+    Q->>DB: Consultar ficha publicada y galería
     DB-->>Q: Datos visibles o ausencia
     Q-->>P: Ficha pública o 404
     A->>S: delete(id)
@@ -280,12 +280,12 @@ sequenceDiagram
 
 ## Tanda 5 — Inicio, listado y ficha pública
 
-**Objetivo.** Mostrar qué incluye cada promoción, cuánto cuesta y cuáles son sus códigos. **Depende de:** tanda 3.
+**Objetivo.** Mostrar qué incluye cada promoción y cuánto cuesta. **Depende de:** tanda 3.
 
 **Mapa de código y archivos previstos**
 
 - **Modificados:** `FE/public/HomePage.jsx`, `FE/public/CategoryNavigation.jsx`, `FE/public/publicService.js` y `FE/app/AppRouter.jsx`. Incorporar `getPublicCombos(page, size)` y `getPublicCombo(id)`. En móvil, ubicar el enlace después de Ofertas en el menú desplegable.
-- **Nuevos en `FE/public`:** `ComboCard.jsx` para portada, nombre y precio, `CombosPage.jsx` para listado paginado y `ComboDetailPage.jsx` para galería, composición y códigos.
+- **Nuevos en `FE/public`:** `ComboCard.jsx` para portada, nombre y precio, `CombosPage.jsx` para listado paginado y `ComboDetailPage.jsx` para galería, composición y precio.
 
 ```mermaid
 sequenceDiagram
@@ -298,7 +298,7 @@ sequenceDiagram
     A-->>H: Tarjetas por última publicación
     D->>F: getPublicCombo(id)
     F->>A: get(id)
-    A-->>D: Composición, precio, códigos y fotos
+    A-->>D: Composición, precio y fotos
 ```
 
 **Pruebas.** Orden Ofertas → Combos → Categorías, límite de seis en inicio, paginación de veinte, navegación móvil y por teclado, y acceso mediante enlace compartido. Una respuesta vacía oculta el bloque del inicio. Un error de red debe distinguirse de esa respuesta y permitir seguir usando Ofertas y Categorías. Comprobar que el buscador no incorpore combos y que la ficha no emita eventos de vista de producto.
@@ -307,7 +307,7 @@ sequenceDiagram
 
 **Commit sugerido:** `combos: mostrar promociones en inicio listado y ficha`, con navegación, vistas públicas y pruebas.
 
-**Resultado de ejecución:** PENDIENTE DE EJECUCIÓN.
+**Resultado de ejecución** · **COMPLETA** el 23 de noviembre de 2026. Inicio, menú, listado y ficha consumen la API pública de combos. Pasaron 459 pruebas de frontend, lint y build. La validación con navegador, backend real y CloudFront queda para la tanda 7. [Informe de la tanda 5](resultado-tanda-5-combos.md)
 
 ## Tanda 6 — Carrito mixto y WhatsApp
 
@@ -348,14 +348,13 @@ Hola, quisiera pedir un presupuesto:
 
 Combo: Verano
 Cantidad: 2 combos
-Códigos: PIL-01, MAN-10, FIL-02
 
 Producto: Cemento
 Cantidad: 3 unidades
 Código: CEM-50
 ```
 
-**Pruebas.** Carrito guardado con el formato anterior, producto y combo con el mismo ID, acumulación de cantidades, recarga, actualización de precio y SKU, pausa, eliminación y error de red. Comprobar el texto desde ficha y desde carrito mixto, incluyendo la presentación de las variantes cuando corresponda.
+**Pruebas.** Carrito guardado con el formato anterior, producto y combo con el mismo ID, acumulación de cantidades, recarga, actualización del precio y del SKU de productos, pausa, eliminación y error de red. Comprobar el texto desde ficha y desde carrito mixto, con nombre y cantidad para combos y presentación de las variantes de producto cuando corresponda.
 
 **Criterio de cierre.** Presupuesto con datos vigentes y cantidades correctas. Las líneas existentes se conservan y los componentes del combo no se duplican como productos. La apertura de WhatsApp solo acredita el inicio de una consulta.
 
@@ -402,7 +401,7 @@ Personal autorizado crea un borrador con nombre, descripción, precio y códigos
   → elige portada y publica
   → la campaña aparece debajo de Ofertas, en /combos y en su ficha
   → el comprador consulta directamente o arma un carrito mixto
-  → la aplicación revalida fichas y códigos, y conserva las cantidades pedidas
+  → la aplicación revalida fichas y conserva las cantidades pedidas
   → WhatsApp abre la consulta con los renglones vigentes
   → el personal pausa para reutilizar o elimina definitivamente
   → la ficha retirada deja de estar disponible en la API pública

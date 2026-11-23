@@ -5,7 +5,6 @@ import com.ashenox.starter.catalog.combo.dto.PublicComboPageResponse;
 import com.ashenox.starter.catalog.combo.dto.PublicComboSummaryResponse;
 import com.ashenox.starter.catalog.combo.image.service.ComboImageService;
 import com.ashenox.starter.catalog.combo.model.Combo;
-import com.ashenox.starter.catalog.combo.model.ComboSku;
 import com.ashenox.starter.catalog.combo.model.ComboStatus;
 import com.ashenox.starter.catalog.combo.repository.ComboRepository;
 import com.ashenox.starter.shared.error.BusinessException;
@@ -43,7 +42,6 @@ public class PublicComboService {
         Combo combo = combos.findByIdAndEstado(id, ComboStatus.PUBLISHED)
                 .orElseThrow(() -> new ResourceNotFoundException("El combo solicitado no existe."));
         return new PublicComboDetailResponse(combo.getId(), combo.getNombre(), combo.getDescripcion(),
-                combo.getPrecioReferencia(), combo.getSkus().stream().map(ComboSku::getSku).toList(),
-                gallery.listPublished(id));
+                combo.getPrecioReferencia(), gallery.listPublished(id));
     }
 }

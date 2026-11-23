@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AppRouter } from '../app/AppRouter.jsx'
-import { getPublicCatalog, getPublicOffers } from './publicService.js'
+import { getPublicCatalog, getPublicCombos, getPublicOffers } from './publicService.js'
 
-vi.mock('./publicService.js', () => ({ getPublicCatalog: vi.fn(), getPublicOffers: vi.fn() }))
+vi.mock('./publicService.js', () => ({ getPublicCatalog: vi.fn(), getPublicCombos: vi.fn(), getPublicOffers: vi.fn() }))
 vi.mock('./publicConfig.js', () => ({ campaignPhotos: [
   { src: 'data:image/png;base64,one', alt: 'Campaña uno', caption: 'Estamos en General Roca', portrait: true },
   { src: 'data:image/png;base64,two', alt: 'Campaña dos' },
@@ -15,6 +15,7 @@ vi.mock('./publicConfig.js', () => ({ campaignPhotos: [
 beforeEach(() => {
   getPublicCatalog.mockResolvedValue({ categories: [], facets: [] })
   getPublicOffers.mockResolvedValue({ content: [], page: 0, size: 6, totalElements: 0, totalPages: 0 })
+  getPublicCombos.mockResolvedValue({ content: [], page: 0, size: 6, totalElements: 0, totalPages: 0 })
 })
 afterEach(() => {
   vi.useRealTimers()

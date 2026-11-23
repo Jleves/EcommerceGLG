@@ -5,6 +5,8 @@ export const ENDPOINTS = Object.freeze({
     CATALOG: '/api/public/catalog',
     PRODUCTS: '/api/public/products',
     OFFERS: '/api/public/offers',
+    COMBOS: '/api/public/combos',
+    COMBO: (id) => `/api/public/combos/${encodeURIComponent(id)}`,
     PRODUCT: (id) => `/api/public/products/${encodeURIComponent(id)}`,
     RELATED: (id) => `/api/public/products/${encodeURIComponent(id)}/related`,
     SUBSCRIPTIONS: '/api/public/subscriptions',

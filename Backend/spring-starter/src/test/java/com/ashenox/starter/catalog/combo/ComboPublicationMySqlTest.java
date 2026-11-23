@@ -132,7 +132,7 @@ class ComboPublicationMySqlTest {
         });
 
         var detail = publicCombos.get(id);
-        assertThat(detail.skus()).containsExactly("MATCH", "OTRO");
+        assertThat(combos.get(id).skus()).containsExactly("MATCH", "OTRO");
         assertThat(detail.images()).containsExactly(photo);
         assertThat(operationStatus(operation.getId())).isEqualTo(PUBLISHED);
         assertThat(objects).containsExactlyInAnyOrder(key(photo.thumbnailUrl()), key(photo.detailUrl()));
@@ -242,7 +242,8 @@ class ComboPublicationMySqlTest {
         combos.update(id, request());
         var comboPhoto = gallery.upload(id, png);
         combos.setPublication(id, true);
-        assertThat(publicCombos.get(id).skus()).contains("MATCH");
+        assertThat(combos.get(id).skus()).contains("MATCH");
+        assertThat(publicCombos.get(id).images()).containsExactly(comboPhoto);
 
         combos.delete(id);
         assertThat(objects).contains(key(comboPhoto.thumbnailUrl()), key(comboPhoto.detailUrl()));
