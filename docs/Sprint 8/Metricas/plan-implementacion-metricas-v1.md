@@ -472,7 +472,7 @@ No hay decisiones bloqueantes pendientes al cierre documental de T0. Los valores
 | T1 | Persistencia, ingestión y deduplicación | T0 | COMPLETA (backend local; captura apagada) |
 | T2 | Sesiones públicas e instrumentación React | T1 | Planificada |
 | T3 | Reportes, historia de dimensiones y limpieza | T1, contrato cerrado de T0 | COMPLETA (backend local) |
-| T4 | Panel administrativo | T2, T3 | Planificada |
+| T4 | Panel administrativo | T2, T3 | COMPLETA (frontend local) |
 | T5 | Validación integral y preparación operativa | T4 | Planificada |
 
 ```text
@@ -922,7 +922,13 @@ sequenceDiagram
 
 ### Resultado de ejecución
 
-**PENDIENTE DE EJECUCIÓN**
+**Estado** COMPLETA · 2026-11-20, con validación local del frontend y datos simulados en navegador.
+
+**Cambios realizados** Se incorporó el panel para `ADMIN` y `SUPER_ADMIN` con períodos, cobertura, totales, nube de términos, rankings y distribuciones de sesiones. La exploración de subcategorías parte de los padres visibles en el Top 20, según la decisión confirmada.
+
+**Verificación** 428 pruebas de frontend, lint y build exitosos. Edge verificó el render a 360 y 1280 píxeles, los nombres y cantidades accesibles y la navegación por los dos niveles con teclado. La verificación integral con MySQL corresponde a T5.
+
+[Informe de ejecución de T4](resultado-tanda-4.md) con registro técnico, incidentes, pruebas y checklist.
 
 ## Tanda T5 — Verificación integral y preparación operativa
 

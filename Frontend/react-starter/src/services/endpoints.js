@@ -14,6 +14,7 @@ export const ENDPOINTS = Object.freeze({
     METRICS_EVENTS: '/api/public/metrics/events',
   }),
   ADMIN: Object.freeze({
+    METRICS_SUMMARY: '/api/admin/metrics/summary',
     SUBSCRIPTIONS: '/api/admin/subscriptions',
     SUBSCRIPTIONS_EXPORT: '/api/admin/subscriptions/export',
     USERS: '/api/admin/users',

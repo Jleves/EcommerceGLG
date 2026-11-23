@@ -1,14 +1,30 @@
 import { apiRequest, readCsrfToken } from '../services/apiClient.js'
+import { ApiClientError } from '../services/ApiClientError.js'
 import { ENDPOINTS } from '../services/endpoints.js'
 
 export const WINDOW = 300_000
 export const ATTEMPT_TIMEOUT = 5_000
+const reportLists = ['hours', 'weekdays', 'searches', 'emptySearches', 'products', 'categories', 'subcategories']
 
 function post(endpoint, body, signal, expectedStatus) {
   return apiRequest(endpoint, { method: 'POST', body, signal, expectedStatus, retryAuth: false })
 }
 
 export const metricsService = {
+  async getSummary({ from, to, categoryId, subcategoryId } = {}, { signal } = {}) {
+    const query = new URLSearchParams()
+    if (from != null) query.set('from', from)
+    if (to != null) query.set('to', to)
+    if (categoryId != null) query.set('categoryId', categoryId)
+    if (subcategoryId != null) query.set('subcategoryId', subcategoryId)
+    const params = query.toString()
+    const endpoint = params ? `${ENDPOINTS.ADMIN.METRICS_SUMMARY}?${params}` : ENDPOINTS.ADMIN.METRICS_SUMMARY
+    const summary = await apiRequest(endpoint, { signal, expectedStatus: 200, responseType: 'json' })
+    if (!summary?.requestedRange || !summary.totals || !reportLists.every((key) => Array.isArray(summary[key]))) {
+      throw new ApiClientError({ fallbackMessage: 'No se pudo leer el reporte de métricas.' })
+    }
+    return summary
+  },
   resolve: (body, signal) => post(ENDPOINTS.PUBLIC.METRICS_SESSION, body, signal, 200),
   confirm: (body, signal) => post(ENDPOINTS.PUBLIC.METRICS_CONFIRM, body, signal, 200),
   touch: (body, signal) => post(ENDPOINTS.PUBLIC.METRICS_ACTIVITY, body, signal, 204),

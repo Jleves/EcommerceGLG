@@ -1,8 +1,9 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../auth/context/AuthContext.js'
 import { AppRouter } from '../app/AppRouter.jsx'
+import { metricsService } from '../metrics/metricsService.js'
 
 vi.mock('./pages/UserListPage.jsx', () => ({ UserListPage: () => <p>Listado de usuarios</p> }))
 vi.mock('./pages/UserDetailPage.jsx', () => ({ UserDetailPage: () => <p>Detalle de usuario</p> }))
@@ -12,7 +13,29 @@ vi.mock('../app/ProfilePage.jsx', () => ({ ProfilePage: () => <p>Perfil privado<
 vi.mock('../catalog/categories/pages/CategoryManagementPage.jsx', () => ({ CategoryManagementPage: () => <p>Listado de categorías</p> }))
 vi.mock('../auth/pages/LoginPage.jsx', () => ({ LoginPage: () => <p>Ingresar</p> }))
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('Acceso administrativo', () => {
+  it.each(['SUPER_ADMIN', 'ADMIN', 'USER', null])('aplica los permisos del panel de métricas para %s', (role) => {
+    const getSummary = vi.spyOn(metricsService, 'getSummary').mockImplementation(() => new Promise(() => {}))
+    render(
+      <AuthContext.Provider value={{ user: role ? { role } : null, status: role ? 'authenticated' : 'anonymous', isAuthenticated: Boolean(role) }}>
+        <MemoryRouter initialEntries={['/app/admin/metrics']}><AppRouter /></MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
+      expect(screen.getByRole('heading', { name: 'Métricas' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Métricas' })).toHaveAttribute('aria-current', 'page')
+      expect(getSummary).toHaveBeenCalledOnce()
+    } else {
+      expect(screen.queryByRole('heading', { name: 'Métricas' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Métricas' })).not.toBeInTheDocument()
+      expect(screen.getByText(role ? 'Perfil privado' : 'Ingresar')).toBeInTheDocument()
+      expect(getSummary).not.toHaveBeenCalled()
+    }
+  })
+
   it.each([
     ['/app/admin/subscriptions/email', 'Suscriptores EMAIL'],
     ['/app/admin/subscriptions/whatsapp', 'Suscriptores WHATSAPP'],
