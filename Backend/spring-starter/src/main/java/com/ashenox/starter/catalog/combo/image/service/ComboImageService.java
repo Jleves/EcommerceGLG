@@ -25,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -52,7 +53,38 @@ public class ComboImageService {
         if (!combos.existsById(comboId)) {
             throw new ResourceNotFoundException("El combo no existe.");
         }
+        return listPublished(comboId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComboImageResponse> listPublished(Long comboId) {
         return publishedImages(comboId).stream().map(this::response).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasPublishedPrimary(Long comboId) {
+        return images.existsByComboIdAndStatusAndPrimaryTrue(comboId, PUBLISHED);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, String> primaryThumbnailUrls(List<Long> comboIds) {
+        if (comboIds.isEmpty()) {
+            return Map.of();
+        }
+        return images.findByComboIdInAndStatusAndPrimaryTrue(comboIds, PUBLISHED).stream()
+                .collect(Collectors.toMap(ComboImage::getComboId, image -> urls.toCloudFrontUrl(image.thumbnailKey())));
+    }
+
+    // The caller owns the combo lock and the transaction that deletes the combo.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeForDeletion(Long comboId) {
+        List<ComboImage> gallery = images.findByComboIdOrderByIdAsc(comboId);
+        LocalDateTime now = LocalDateTime.now();
+        for (ComboImage image : gallery) {
+            requireCleanup(image, now);
+        }
+        images.deleteAll(gallery);
+        images.flush();
     }
 
     // The reservation must commit before contacting S3, even if the caller changes later.
@@ -118,14 +150,18 @@ public class ComboImageService {
         if (combo.getEstado() == ComboStatus.PUBLISHED && remaining.isEmpty()) {
             throw new ComboImageConflictException("Un combo publicado debe conservar al menos una foto.");
         }
-        var operation = operations.findByComboIdAndImageId(comboId, imageId).orElseThrow();
-        operation.requireCleanup(LocalDateTime.now());
+        requireCleanup(image, LocalDateTime.now());
         images.delete(image);
         images.flush();
         assignPositions(remaining);
         if (image.isPrimary() && !remaining.isEmpty()) {
             remaining.getFirst().setPrimary(true);
         }
+    }
+
+    private void requireCleanup(ComboImage image, LocalDateTime now) {
+        var operation = operations.findByComboIdAndImageId(image.getComboId(), image.getId()).orElseThrow();
+        operation.requireCleanup(now);
     }
 
     private Long reserve(Long comboId) {

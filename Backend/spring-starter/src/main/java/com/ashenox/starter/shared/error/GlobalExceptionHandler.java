@@ -6,6 +6,7 @@ import com.ashenox.starter.catalog.product.service.ProductCategoryInactiveExcept
 import com.ashenox.starter.catalog.product.offer.service.OfferConflictException;
 import com.ashenox.starter.catalog.product.variant.service.ProductVariantConflictException;
 import com.ashenox.starter.catalog.combo.image.service.ComboImageConflictException;
+import com.ashenox.starter.catalog.combo.service.ComboPublicationConflictException;
 import com.ashenox.starter.catalog.product.image.service.InvalidProductImageException;
 import com.ashenox.starter.catalog.product.image.service.ProductImageConflictException;
 import com.ashenox.starter.catalog.product.image.service.ImageStorageUnavailableException;
@@ -84,9 +85,8 @@ public class GlobalExceptionHandler {
         return response(request, HttpStatus.CONFLICT, ApiErrorCode.RESOURCE_CONFLICT, exception.getMessage());
     }
 
-    @ExceptionHandler(ComboImageConflictException.class)
-    public ResponseEntity<ApiError> handleComboImageConflict(ComboImageConflictException exception,
-                                                            HttpServletRequest request) {
+    @ExceptionHandler({ComboImageConflictException.class, ComboPublicationConflictException.class})
+    public ResponseEntity<ApiError> handleComboConflict(RuntimeException exception, HttpServletRequest request) {
         return response(request, HttpStatus.CONFLICT, ApiErrorCode.RESOURCE_CONFLICT, exception.getMessage());
     }
 

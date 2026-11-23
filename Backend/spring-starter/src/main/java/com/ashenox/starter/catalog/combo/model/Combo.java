@@ -69,4 +69,13 @@ public class Combo extends EntidadAuditable {
         skus.clear();
         skus.addAll(values);
     }
+
+    public void publish(LocalDateTime now) {
+        estado = ComboStatus.PUBLISHED;
+        lastPublishedAt = now;
+    }
+
+    public void pause() {
+        estado = ComboStatus.PAUSED;
+    }
 }

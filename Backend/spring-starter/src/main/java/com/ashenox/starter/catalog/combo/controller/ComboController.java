@@ -1,6 +1,7 @@
 package com.ashenox.starter.catalog.combo.controller;
 
 import com.ashenox.starter.catalog.combo.dto.ComboPageResponse;
+import com.ashenox.starter.catalog.combo.dto.ComboPublicationRequest;
 import com.ashenox.starter.catalog.combo.dto.ComboResponse;
 import com.ashenox.starter.catalog.combo.dto.ComboWriteRequest;
 import com.ashenox.starter.catalog.combo.service.ComboService;
@@ -8,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,5 +47,16 @@ public class ComboController {
     @PutMapping("/{id}")
     public ComboResponse update(@PathVariable Long id, @Valid @RequestBody ComboWriteRequest request) {
         return service.update(id, request);
+    }
+
+    @PutMapping("/{id}/publication")
+    public ComboResponse setPublication(@PathVariable Long id, @Valid @RequestBody ComboPublicationRequest request) {
+        return service.setPublication(id, request.publicado());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        service.delete(id);
     }
 }

@@ -119,7 +119,7 @@ public class SecurityConfig  {
                         .requestMatchers(HttpMethod.GET, "/api/auth/reset-password/validate").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/products", "/api/public/products/{id}",
                                 "/api/public/products/{id}/related", "/api/public/catalog",
-                                "/api/public/offers").permitAll()
+                                "/api/public/offers", "/api/public/combos", "/api/public/combos/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/public/subscriptions").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/public/metrics/session", "/api/public/metrics/session/confirm",
                                 "/api/public/metrics/activity", "/api/public/metrics/events").permitAll()

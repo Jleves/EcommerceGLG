@@ -162,7 +162,9 @@ class ComboHttpTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(put(PATH + "/" + id).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(VALID))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/public/combos/" + id)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/public/combos/" + id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
 
         mvc.perform(get(PATH).with(user("other").roles("OTHER"))).andExpect(status().isForbidden());
         mvc.perform(get(PATH + "/" + id).with(user("other").roles("OTHER"))).andExpect(status().isForbidden());

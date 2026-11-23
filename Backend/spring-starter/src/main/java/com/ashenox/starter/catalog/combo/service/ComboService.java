@@ -3,8 +3,10 @@ package com.ashenox.starter.catalog.combo.service;
 import com.ashenox.starter.catalog.combo.dto.ComboPageResponse;
 import com.ashenox.starter.catalog.combo.dto.ComboResponse;
 import com.ashenox.starter.catalog.combo.dto.ComboWriteRequest;
+import com.ashenox.starter.catalog.combo.image.service.ComboImageService;
 import com.ashenox.starter.catalog.combo.model.Combo;
 import com.ashenox.starter.catalog.combo.model.ComboSku;
+import com.ashenox.starter.catalog.combo.model.ComboStatus;
 import com.ashenox.starter.catalog.combo.repository.ComboRepository;
 import com.ashenox.starter.shared.error.BusinessException;
 import com.ashenox.starter.shared.error.ResourceNotFoundException;
@@ -18,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +33,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ComboService {
     private final ComboRepository combos;
+    private final ComboImageService gallery;
 
     @Transactional
     public ComboResponse create(@NotNull @Valid ComboWriteRequest request) {
@@ -52,6 +57,30 @@ public class ComboService {
         }
         combos.flush();
         return ComboResponse.from(combo);
+    }
+
+    @Transactional
+    public ComboResponse setPublication(Long id, boolean published) {
+        Combo combo = combos.lockById(id).orElseThrow(ComboService::notFound);
+        if (published && combo.getEstado() != ComboStatus.PUBLISHED) {
+            if (!gallery.hasPublishedPrimary(id)) {
+                throw new ComboPublicationConflictException("Para publicar el combo se necesita una portada disponible.");
+            }
+            combo.publish(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+        } else if (!published) {
+            if (combo.getEstado() == ComboStatus.DRAFT) {
+                throw new ComboPublicationConflictException("No se puede pausar un combo en borrador.");
+            }
+            combo.pause();
+        }
+        return ComboResponse.from(combo);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Combo combo = combos.lockById(id).orElseThrow(ComboService::notFound);
+        gallery.removeForDeletion(id);
+        combos.delete(combo);
     }
 
     @Transactional(readOnly = true)
