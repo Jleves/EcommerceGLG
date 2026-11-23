@@ -8,11 +8,13 @@ import { listCategories } from '../catalog/categories/services/categoryService.j
 import { createCharacteristic, deleteCharacteristic, getCharacteristic, listCharacteristics, updateCharacteristic } from '../catalog/characteristics/services/characteristicService.js'
 import { AppRouter } from './AppRouter.jsx'
 import { listOffers, listOffersByProducts } from '../catalog/offers/services/offerService.js'
+import { listCombos } from '../catalog/combos/services/comboService.js'
 
 vi.mock('../catalog/products/services/productService.js', () => ({ listProducts: vi.fn() }))
 vi.mock('../catalog/categories/services/categoryService.js', () => ({ listCategories: vi.fn() }))
 vi.mock('../catalog/characteristics/services/characteristicService.js', () => ({ listCharacteristics: vi.fn(), getCharacteristic: vi.fn(), createCharacteristic: vi.fn(), updateCharacteristic: vi.fn(), deleteCharacteristic: vi.fn() }))
 vi.mock('../catalog/offers/services/offerService.js', () => ({ listOffers: vi.fn(), listOffersByProducts: vi.fn(), createOffer: vi.fn(), updateOffer: vi.fn(), deleteOffer: vi.fn() }))
+vi.mock('../catalog/combos/services/comboService.js')
 vi.mock('../auth/pages/LoginPage.jsx', () => ({ LoginPage: () => <p>Ingreso público</p> }))
 vi.mock('../admin/pages/UserListPage.jsx', () => ({ UserListPage: () => <p>Administración de usuarios</p> }))
 
@@ -33,6 +35,7 @@ describe('rutas administrativas del catálogo', () => {
     listCharacteristics.mockResolvedValue([])
     listOffers.mockResolvedValue({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 })
     listOffersByProducts.mockResolvedValue([])
+    listCombos.mockResolvedValue({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 })
   })
 
   it.each(['SUPER_ADMIN', 'ADMIN', 'USER'])('permite consultar productos con sesión %s', async (role) => {
@@ -59,6 +62,29 @@ describe('rutas administrativas del catálogo', () => {
     renderRoute('/app/catalog/offers', null)
     expect(screen.getByText('Ingreso público')).toBeInTheDocument()
     expect(listOffers).not.toHaveBeenCalled()
+  })
+
+  it.each(['SUPER_ADMIN', 'ADMIN', 'USER'])('permite Combos después de Ofertas con sesión %s', async (role) => {
+    renderRoute('/app/catalog/offers', role)
+    const offers = screen.getByRole('link', { name: 'Ofertas' })
+    const combos = screen.getByRole('link', { name: 'Combos' })
+    expect(offers.nextElementSibling).toBe(combos)
+    expect(combos).toHaveAttribute('href', '/app/catalog/combos')
+    await userEvent.setup().click(combos)
+    expect(await screen.findByRole('heading', { name: 'Combos' })).toBeInTheDocument()
+    expect(listCombos).toHaveBeenCalledWith(0, { signal: expect.any(AbortSignal) })
+  })
+
+  it('redirige el acceso directo anónimo a Combos sin consultar la API', () => {
+    renderRoute('/app/catalog/combos', null)
+    expect(screen.getByText('Ingreso público')).toBeInTheDocument()
+    expect(listCombos).not.toHaveBeenCalled()
+  })
+
+  it('reserva Combos para los roles del catálogo', () => {
+    renderRoute('/app/catalog/combos', 'UNKNOWN')
+    expect(screen.queryByRole('link', { name: 'Combos' })).not.toBeInTheDocument()
+    expect(listCombos).not.toHaveBeenCalled()
   })
 
   it.each(['SUPER_ADMIN', 'ADMIN', 'USER'])('permite consultar características con sesión %s', async (role) => {

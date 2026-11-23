@@ -165,7 +165,7 @@ sequenceDiagram
 
 **Commit sugerido:** `combos: agregar fichas independientes y codigos de referencia`, con modelo, migración, API, seguridad y sus pruebas.
 
-**Resultado de ejecución:** PENDIENTE DE EJECUCIÓN.
+**Resultado de ejecución** · **COMPLETA** el 23 de noviembre de 2026. API administrativa y migración V17 verificadas en H2 y MySQL 8.4. La regresión completa ejecutó 735 casos y encontró tres expectativas de prueba incorrectas. Las tres clases afectadas pasaron sus 11 casos en la repetición dirigida y se verificó el JAR. El cierre de Surefire en la corrida completa queda registrado como incidente de entorno. [Informe de la tanda 1](resultado-tanda-1-combos.md)
 
 ## Tanda 2 — Galería propia en S3
 
@@ -204,7 +204,7 @@ sequenceDiagram
 
 **Commit sugerido:** `combos: gestionar galeria propia y limpieza de imagenes`, con persistencia de galería y operaciones, integración de almacenamiento y pruebas.
 
-**Resultado de ejecución:** PENDIENTE DE EJECUCIÓN.
+**Resultado de ejecución** · **COMPLETA** el 23 de noviembre de 2026. Galería administrativa y V18 verificadas con MySQL 8.4 y fallos de almacenamiento simulados. Pasaron 749 casos de regresión y 2 casos adicionales de galería de productos en MySQL. El cierre forzado de la JVM de pruebas quedó registrado y se verificó el JAR. [Informe de la tanda 2](resultado-tanda-2-combos.md)
 
 ## Tanda 3 — Publicación, eliminación y lectura pública
 
@@ -242,7 +242,7 @@ sequenceDiagram
 
 **Commit sugerido:** `combos: publicar pausar y retirar promociones`, con ciclo de publicación, lectura pública, eliminación y pruebas.
 
-**Resultado de ejecución:** PENDIENTE DE EJECUCIÓN.
+**Resultado de ejecución** · **COMPLETA** el 23 de noviembre de 2026. Pasaron 20 casos dirigidos de publicación y borrado, incluidos cuatro en MySQL. La repetición dirigida de regresión pasó 45 casos, la regresión MySQL de imágenes de productos pasó dos y se verificó el JAR. La corrida completa registró tres fallos. Dos casos pasaron al repetirlos y el fallo de métricas se reprodujo en el commit base. [Informe de la tanda 3](resultado-tanda-3-combos.md)
 
 ## Tanda 4 — Gestión de combos en el panel
 
@@ -276,7 +276,7 @@ sequenceDiagram
 
 **Commit sugerido:** `combos: agregar gestion de promociones al panel`, con pantallas, servicio, navegación y pruebas de interfaz.
 
-**Resultado de ejecución:** PENDIENTE DE EJECUCIÓN.
+**Resultado de ejecución** · **COMPLETA** el 23 de noviembre de 2026. El panel administra fichas, fotos y publicación para `SUPER_ADMIN`, `ADMIN` y `USER`. Pasaron 445 pruebas de frontend, lint y build. La integración en navegador con backend real queda para la tanda 7. [Informe de la tanda 4](resultado-tanda-4-combos.md)
 
 ## Tanda 5 — Inicio, listado y ficha pública
 
