@@ -1047,7 +1047,15 @@ Revisar informes de tests para distinguir ejecutados, omitidos y fallidos. El co
 
 ### Resultado de ejecución
 
-**PENDIENTE DE EJECUCIÓN**
+**Estado** PARCIAL · 2026-11-22. Métricas implementadas y validadas localmente. Fallos intermitentes de limpieza de imágenes dejaron sin validar el empaquetado general con pruebas.
+
+**Cambios realizados** Se amplió `MetricsBrowserIT` con el recorrido T5 y se restauró el apagado de captura por defecto. La variable `METRICS_BOOTSTRAP_KEY` tiene precedencia sobre el alias `METRIC_KEY`.
+
+**Verificación** Los dos recorridos de navegador pasaron con Edge y MySQL 8.4. El panel y MySQL coincidieron en 4 sesiones, 3 búsquedas, 1 sin resultados, P1=4, P2=1, C=2, S1=1 y S2=1. Pasaron 725 pruebas de backend y 428 de frontend, lint y build. Las corridas de `package` con pruebas se detuvieron en el módulo de imágenes y se generó el JAR con `-DskipTests`.
+
+**Operación** La habilitación, el apagado, la retención y el seguimiento quedaron documentados para la puesta en marcha autorizada. La verificación del entorno de destino queda prevista para después del despliegue.
+
+[Informe de ejecución de T5](resultado-tanda-5.md) con el escenario por etapas, pruebas, incidentes y checklist.
 
 ## 8. Protocolo global de incidentes y resultados
 
