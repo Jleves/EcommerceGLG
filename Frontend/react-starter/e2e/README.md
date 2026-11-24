@@ -46,3 +46,24 @@ El ejecutor aplica Flyway en un MySQL 8.4 descartable y levanta Spring HTTP, Vit
 - Se comprueban reintentos después de commit, pestañas, permisos, credenciales rechazadas, CSRF, cookie bloqueada, captura deshabilitada y fallo real de escritura. La prueba intercepta la navegación a WhatsApp antes de salir del entorno local. El panel se revisa a 360 y 1280 px con la jerarquía navegable por teclado.
 
 El recorrido es optativo y falla explícitamente si falta infraestructura. El resultado esperado en Surefire es **dos pruebas, cero fallidas y cero omitidas**. El archivo `target/surefire-reports/com.ashenox.starter.metrics.MetricsBrowserIT.txt` resume los resultados. El XML de la misma clase incluye el diagnóstico del navegador. En `target/metrics-browser` quedan las capturas del panel para revisar el render. Los fallos de prueba se inducen sólo en el contenedor descartable y los ejecutores cierran los recursos al terminar.
+
+## Ciclo de combos
+
+Desde `Backend/spring-starter`, con Java 21, Docker activo y Node con las dependencias del frontend instaladas:
+
+```powershell
+$env:COMBOS_BROWSER_CHANNEL = 'msedge' # Omitir si se instaló Chromium de Playwright.
+.\mvnw.cmd '-Dtest=ComboBrowserIT' test
+```
+
+`ComboBrowserIT` arranca Spring y Vite en puertos locales libres, aplica Flyway en MySQL 8.4 y ejecuta `combos-lifecycle.mjs`. Usa una cuenta `USER` efímera y un contexto de comprador anónimo. El almacenamiento local simula un fallo en la segunda escritura WebP. Playwright reproduce la recuperación de la galería, la publicación, el carrito anterior y mixto, las consultas directas y mixtas a WhatsApp, la pausa, la reactivación y el borrado. Intercepta las navegaciones a WhatsApp y sirve los WebP generados desde un directorio temporal. Java comprueba la limpieza y la conservación de las imágenes del producto.
+
+Para comprobar el S3 y CloudFront de staging del Sprint 3, dejá disponible el acceso AWS de prueba en el proceso mediante la cadena estándar del SDK. Si usás un perfil con nombre, definí `AWS_PROFILE` con su alias. Ejecutá desde el backend:
+
+```powershell
+.\mvnw.cmd '-Dtest=ComboImageStagingIT' '-DcombosStaging=true' test
+```
+
+La prueba usa MySQL descartable, archivos sintéticos y las claves generadas para sus dos combos. Comprueba escritura, lectura autenticada, entrega WebP y limpieza por el job de la aplicación. Registra el estado de CloudFront inmediatamente después de limpiar S3. Si falla un paso, intenta retirar los objetos de esa misma corrida y conserva el fallo original. La prueba falla explícitamente cuando falta el acceso requerido.
+
+Cada ejecutor debe contar una prueba ejecutada y cero omitidas. Los archivos `target/surefire-reports/*ComboBrowserIT*` y `target/surefire-reports/*ComboImageStagingIT*` contienen sus resultados y los hitos de verificación.

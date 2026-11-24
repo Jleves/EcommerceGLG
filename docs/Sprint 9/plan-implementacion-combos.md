@@ -377,7 +377,7 @@ Código: CEM-50
 
 **Commit sugerido:** `combos: verificar ciclo completo de campañas y presupuesto`, con pruebas integrales y evidencia de ejecución.
 
-**Resultado de ejecución:** PENDIENTE DE EJECUCIÓN.
+**Resultado de ejecución** · **PARCIAL**. Pasaron el recorrido local en navegador, las 45 pruebas dirigidas de backend y las 475 de frontend. La regresión completa reprodujo el fallo preexistente de configuración de métricas. Staging quedó pendiente por credenciales AWS. [Informe de la tanda 7](resultado-validacion-combos.md)
 
 ## 5. Seguimiento de decisiones e incidentes
 
