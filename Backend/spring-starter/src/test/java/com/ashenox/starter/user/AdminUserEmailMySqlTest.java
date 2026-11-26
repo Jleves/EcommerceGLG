@@ -11,9 +11,13 @@ import com.ashenox.starter.user.service.AdminUserConflictException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.*;
@@ -29,8 +33,18 @@ import static org.mockito.Mockito.*;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AdminUserEmailMySqlTest extends AdminUserEmailTestSupport {
-    @Container @ServiceConnection static final MySQLContainer MYSQL=new MySQLContainer("mysql:8.4");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MySqlTestConfiguration {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysqlContainer() {
+            return new MySQLContainer("mysql:8.4");
+        }
+    }
+
+    @Autowired private MySQLContainer mysql;
     @org.springframework.beans.factory.annotation.Autowired com.ashenox.starter.user.service.AdminMutationGuard guard;
 
     @Test void resetCreatedAfterAdministrativeSnapshotIsStillInvalidated() throws Exception {
@@ -170,10 +184,10 @@ class AdminUserEmailMySqlTest extends AdminUserEmailTestSupport {
         try {assertThat(latch.await(15,TimeUnit.SECONDS)).isTrue();}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}
     }
-    static void awaitWait(String table) {
-        try(var connection=DriverManager.getConnection(MYSQL.getJdbcUrl(),"root",MYSQL.getPassword());
+    private void awaitWait(String table) {
+        try(var connection=DriverManager.getConnection(mysql.getJdbcUrl(),"root",mysql.getPassword());
             var statement=connection.prepareStatement("select count(*) from performance_schema.data_lock_waits w join performance_schema.data_locks l on l.engine_lock_id=w.requesting_engine_lock_id where l.object_schema=? and l.object_name=?")) {
-            statement.setString(1,MYSQL.getDatabaseName());statement.setString(2,table);
+            statement.setString(1,mysql.getDatabaseName());statement.setString(2,table);
             long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
             do {try(var rows=statement.executeQuery()){rows.next();if(rows.getInt(1)>0)return;}Thread.sleep(20);}while(System.nanoTime()<end);
             throw new AssertionError("No MySQL lock wait on "+table);

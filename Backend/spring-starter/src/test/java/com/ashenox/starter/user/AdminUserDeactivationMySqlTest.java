@@ -1,10 +1,12 @@
 package com.ashenox.starter.user;
 
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 import com.ashenox.starter.user.model.Role;
@@ -17,8 +19,16 @@ import static org.assertj.core.api.Assertions.*;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AdminUserDeactivationMySqlTest extends AdminUserDeactivationTest {
-    @Container @ServiceConnection static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MySqlTestConfiguration {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysqlContainer() {
+            return new MySQLContainer("mysql:8.4");
+        }
+    }
 
     @Test void mutualDeactivationRevalidatesSecondActor() throws Exception {
         var other = user(Role.SUPER_ADMIN);

@@ -7,8 +7,11 @@ import com.ashenox.starter.security.error.InvalidCredentialsException;
 import com.ashenox.starter.security.error.InvalidRefreshTokenException;
 import com.ashenox.starter.security.error.InvalidTokenException;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.testcontainers.junit.jupiter.Container;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.annotation.DirtiesContext;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,8 +24,18 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.*;
 
 @Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AdminUserCrossRaceMySqlTest extends AdminUserReactivationTest {
-    @Container @ServiceConnection static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MySqlTestConfiguration {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysqlContainer() {
+            return new MySQLContainer("mysql:8.4");
+        }
+    }
+
+    @Autowired private MySQLContainer mysql;
 
     @Test void resetWaitingForDeactivationCannotChangePassword() throws Exception {
         reset();
@@ -158,10 +171,10 @@ class AdminUserCrossRaceMySqlTest extends AdminUserReactivationTest {
         assertThat(sessionRepository.findById(origin.session().getId()).orElseThrow().getRevokedAt()).isNotNull();
     }
 
-    private static void awaitWait(String table) {
-        try (var connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+    private void awaitWait(String table) {
+        try (var connection = DriverManager.getConnection(mysql.getJdbcUrl(), "root", mysql.getPassword());
              var statement = connection.prepareStatement("select count(*) from performance_schema.data_lock_waits w join performance_schema.data_locks l on l.engine_lock_id=w.requesting_engine_lock_id where l.object_schema=? and l.object_name=?")) {
-            statement.setString(1, MYSQL.getDatabaseName());
+            statement.setString(1, mysql.getDatabaseName());
             statement.setString(2, table);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             do {

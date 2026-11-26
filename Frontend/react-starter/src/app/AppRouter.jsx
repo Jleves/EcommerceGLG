@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { CreateUserPage } from '../admin/pages/CreateUserPage.jsx'
+import { HomeQrPage } from '../admin/pages/HomeQrPage.jsx'
 import { UserDetailPage } from '../admin/pages/UserDetailPage.jsx'
 import { UserListPage } from '../admin/pages/UserListPage.jsx'
 import { SubscriptionListPage } from '../admin/pages/SubscriptionListPage.jsx'
@@ -60,6 +61,7 @@ export function AppRouter() {
           <Route path="catalog/offers" element={<OfferManagementPage />} />
           <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'USER']} />}>
             <Route path="catalog/combos" element={<ComboManagementPage />} />
+            <Route path="admin/qr" element={<HomeQrPage />} />
           </Route>
           <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'SUPER_ADMIN']} />}>
             <Route path="admin/metrics" element={<MetricsDashboardPage />} />

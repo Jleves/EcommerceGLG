@@ -30,18 +30,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
@@ -85,16 +86,25 @@ class MetricsTanda3MySqlTest {
     private static final long PRODUCT = 9005;
     private static final long SECOND_PRODUCT = 9006;
 
-    @Container
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
-            .withUrlParam("rewriteBatchedStatements", "true")
-            .withCommand("--log-bin-trust-function-creators=1");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MySqlTestConfiguration {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysqlContainer() {
+            return new MySQLContainer("mysql:8.4")
+                    .withUrlParam("rewriteBatchedStatements", "true")
+                    .withCommand("--log-bin-trust-function-creators=1");
+        }
 
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry properties) {
-        properties.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        properties.add("spring.datasource.username", MYSQL::getUsername);
-        properties.add("spring.datasource.password", MYSQL::getPassword);
+        @Bean
+        DynamicPropertyRegistrar metricsDataSourceProperties(MySQLContainer mysql) {
+            // MetricsDatabase reads these properties to configure its private pool.
+            return registry -> {
+                registry.add("spring.datasource.url", mysql::getJdbcUrl);
+                registry.add("spring.datasource.username", mysql::getUsername);
+                registry.add("spring.datasource.password", mysql::getPassword);
+            };
+        }
     }
 
     @Autowired JdbcTemplate sql;

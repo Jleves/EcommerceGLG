@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '../auth/context/AuthContext.js'
@@ -16,6 +17,32 @@ vi.mock('../auth/pages/LoginPage.jsx', () => ({ LoginPage: () => <p>Ingresar</p>
 afterEach(() => vi.restoreAllMocks())
 
 describe('Acceso administrativo', () => {
+  it.each(['SUPER_ADMIN', 'ADMIN', 'USER'])('permite abrir Código QR desde Gestión con el rol %s', async (role) => {
+    render(
+      <AuthContext.Provider value={{ user: { role }, status: 'authenticated', isAuthenticated: true }}>
+        <MemoryRouter initialEntries={['/app/profile']}><AppRouter /></MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    const link = screen.getByRole('link', { name: 'Código QR' })
+    expect(link).toHaveAttribute('href', '/app/admin/qr')
+    await userEvent.click(link)
+    expect(screen.getByRole('heading', { name: 'Código QR' })).toBeInTheDocument()
+    expect(link).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('redirige a login si se abre Código QR sin sesión', () => {
+    render(
+      <AuthContext.Provider value={{ user: null, status: 'anonymous', isAuthenticated: false }}>
+        <MemoryRouter initialEntries={['/app/admin/qr']}><AppRouter /></MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(screen.getByText('Ingresar')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Código QR' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generar QR' })).not.toBeInTheDocument()
+  })
+
   it.each(['SUPER_ADMIN', 'ADMIN', 'USER', null])('aplica los permisos del panel de métricas para %s', (role) => {
     const getSummary = vi.spyOn(metricsService, 'getSummary').mockImplementation(() => new Promise(() => {}))
     render(

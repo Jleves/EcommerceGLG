@@ -12,10 +12,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,8 +35,18 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AdminMutationConcurrencyMySqlTest {
-    @Container @ServiceConnection static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MySqlTestConfiguration {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysqlContainer() {
+            return new MySQLContainer("mysql:8.4");
+        }
+    }
+
+    @Autowired private MySQLContainer mysql;
     @Autowired UserRepository users;
     @Autowired AuthSessionRepository sessions;
     @Autowired AuthSessionService sessionService;
@@ -194,15 +207,15 @@ class AdminMutationConcurrencyMySqlTest {
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
     }
 
-    private static void awaitDatabaseWait(String table) {
+    private void awaitDatabaseWait(String table) {
         // Observe the actual MySQL lock wait; a scheduled thread or a fixed delay is not evidence of contention.
-        try (var connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+        try (var connection = DriverManager.getConnection(mysql.getJdbcUrl(), "root", mysql.getPassword());
              var statement = connection.prepareStatement("""
                      select count(*) from performance_schema.data_lock_waits w
                      join performance_schema.data_locks l on l.engine_lock_id=w.requesting_engine_lock_id
                      where l.object_schema=? and l.object_name=?
                      """)) {
-            statement.setString(1, MYSQL.getDatabaseName());
+            statement.setString(1, mysql.getDatabaseName());
             statement.setString(2, table);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             do {

@@ -80,7 +80,10 @@ export function AppLayout() {
           <NavLink className={navClass} onClick={() => setMenuOpen(false)} to="/app/catalog/products">Productos</NavLink>
           <NavLink className={navClass} onClick={() => setMenuOpen(false)} to="/app/catalog/offers">Ofertas</NavLink>
           {['SUPER_ADMIN', 'ADMIN', 'USER'].includes(user?.role) && (
-            <NavLink className={navClass} onClick={() => setMenuOpen(false)} to="/app/catalog/combos">Combos</NavLink>
+            <>
+              <NavLink className={navClass} onClick={() => setMenuOpen(false)} to="/app/catalog/combos">Combos</NavLink>
+              <NavLink className={navClass} onClick={() => setMenuOpen(false)} to="/app/admin/qr">Código QR</NavLink>
+            </>
           )}
           {['ADMIN', 'SUPER_ADMIN'].includes(user?.role) && (
             <>

@@ -10,12 +10,14 @@ import com.ashenox.starter.catalog.product.service.ProductService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
@@ -34,9 +36,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ProductCategoryConcurrencyMySqlTest {
-    @Container @ServiceConnection
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MySqlTestConfiguration {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysqlContainer() {
+            return new MySQLContainer("mysql:8.4");
+        }
+    }
+
+    @Autowired private MySQLContainer mysql;
 
     @Autowired private CategoryRepository categories;
     @Autowired private CategoryService categoryService;
@@ -120,14 +131,14 @@ class ProductCategoryConcurrencyMySqlTest {
         }
     }
 
-    private static void awaitDatabaseWait() {
-        try (var connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+    private void awaitDatabaseWait() {
+        try (var connection = DriverManager.getConnection(mysql.getJdbcUrl(), "root", mysql.getPassword());
              var statement = connection.prepareStatement("""
                      select count(*) from performance_schema.data_lock_waits w
                      join performance_schema.data_locks l on l.engine_lock_id = w.requesting_engine_lock_id
                      where l.object_schema = ? and l.object_name = 'categories'
                      """)) {
-            statement.setString(1, MYSQL.getDatabaseName());
+            statement.setString(1, mysql.getDatabaseName());
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             do {
                 try (var rows = statement.executeQuery()) {
