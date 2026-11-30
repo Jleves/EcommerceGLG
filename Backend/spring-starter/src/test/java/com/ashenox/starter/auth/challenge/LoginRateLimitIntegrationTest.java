@@ -46,6 +46,8 @@ class LoginRateLimitIntegrationTest {
             LoginRequest request = new LoginRequest("ip-" + UUID.randomUUID() + "@example.com", "wrong-password");
             assertThatThrownBy(() -> authService.login(request, servletRequest))
                     .isInstanceOf(InvalidCredentialsException.class);
+            assertThat(limits.findByScopeAndSubjectKey(AuthRateLimitScope.LOGIN_ACCOUNT, request.getEmail())
+                    .orElseThrow().getAttemptCount()).isEqualTo(1);
         }
         assertThat(limits.findByScopeAndSubjectKey(AuthRateLimitScope.LOGIN_IP, "203.0.113.99")
                 .orElseThrow().getAttemptCount()).isEqualTo(30);
@@ -53,5 +55,7 @@ class LoginRateLimitIntegrationTest {
         assertThatThrownBy(() -> authService.login(anotherAccount, servletRequest))
                 .isInstanceOf(ChallengeException.class)
                 .extracting("code").isEqualTo(ApiErrorCode.AUTH_LOGIN_RATE_LIMITED);
+        assertThat(limits.findByScopeAndSubjectKey(AuthRateLimitScope.LOGIN_ACCOUNT, anotherAccount.getEmail()))
+                .isEmpty();
     }
 }

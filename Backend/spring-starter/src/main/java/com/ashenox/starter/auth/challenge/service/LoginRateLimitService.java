@@ -22,16 +22,16 @@ public class LoginRateLimitService {
     public AttemptBudget lock(String normalizedEmail, HttpServletRequest request) {
         Instant now = Instant.now();
         var config = properties.getSecurity().getMfa();
-        var account = limits.lock(AuthRateLimitScope.LOGIN_ACCOUNT, normalizedEmail,
-                config.getLoginWindow(), now);
         String ip = clientIps.resolve(request);
         var ipLimit = ip == null ? null : limits.lock(AuthRateLimitScope.LOGIN_IP, ip,
                 config.getLoginWindow(), now);
-        if (account.exhausted(config.getMaxLoginAttemptsPerAccount())) {
-            throw limited(account.retryAfterSeconds());
-        }
         if (ipLimit != null && ipLimit.exhausted(config.getMaxLoginAttemptsPerIp())) {
             throw limited(ipLimit.retryAfterSeconds());
+        }
+        var account = limits.lock(AuthRateLimitScope.LOGIN_ACCOUNT, normalizedEmail,
+                config.getLoginWindow(), now);
+        if (account.exhausted(config.getMaxLoginAttemptsPerAccount())) {
+            throw limited(account.retryAfterSeconds());
         }
         return new AttemptBudget(account, ipLimit);
     }
