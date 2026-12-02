@@ -1,0 +1,13 @@
+services:
+  frontend:
+    restart: unless-stopped
+  backend:
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8089:8080"
+    environment:
+      URL_DB: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:?Falta MYSQL_DATABASE}
+      USERNAME_DB: ${MYSQL_USER:?Falta MYSQL_USER}
+      PASSWORD_DB: ${MYSQL_PASSWORD:?Falta MYSQL_PASSWORD}
+      COOKIE_SECURE: "true"
+      SERVER_FORWARD_HEADERS_STRATEGY: framework

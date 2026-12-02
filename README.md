@@ -6,6 +6,10 @@ Base técnica del ecommerce de GLG Construcciones. El frontend usa React/Vite y 
 
 Este repositorio se creó a partir de una copia de `spring-starter`, sin su historial Git ni sus logs o artefactos. Incluye catálogo público, administración, autenticación y MFA por correo. La autenticación, el MFA y la gestión de usuarios pasaron pruebas locales de integración. Ver [Sprint 1](docs/sprint-1.md), [evidencia de validación](docs/validacion-sprint-1.md) y [backlog para Trello](docs/trello-backlog.md).
 
+## Desplegar en una VPS
+
+El [manual de despliegue en Ubuntu](deploy/MANUAL_VPS.md) cubre la primera instalación, las actualizaciones con Git y Compose, HTTPS con Nginx, el backup cifrado por correo y su restauración de prueba. Incluye los requisitos de seguridad para abrir la tienda al público.
+
 ## Ejecutar con Docker Desktop
 
 Usá Docker Desktop con contenedores Linux. El Compose de aplicación levanta `frontend` (React servido por Nginx) y `backend` (Spring Boot). El Compose de base levanta `mysql` con un volumen persistente.
@@ -21,7 +25,7 @@ if (-not (Test-Path deploy/docker.db.env)) {
 }
 ```
 
-Si ya usabas `deploy/docker.env`, pasá sus valores a los dos archivos nuevos. Conservá las credenciales de MySQL si querés reutilizar el volumen, y las claves JWT y MFA para conservar las sesiones y los desafíos existentes. El Compose de aplicación toma el usuario y la contraseña de MySQL desde el mismo archivo que la base. La contraseña de `root` se pasa únicamente a MySQL.
+Si ya usabas `deploy/docker.env`, pasá sus valores a los dos archivos nuevos. Conservá las credenciales de MySQL si querés reutilizar el volumen, y las claves JWT y MFA para conservar las sesiones y los desafíos existentes. Para el Compose local, agregá en `docker.app.env` las variables `URL_DB=jdbc:mysql://mysql:3306/glg_corralon`, `USERNAME_DB` y `PASSWORD_DB` con la base, el usuario y la contraseña definidos en `docker.db.env`, y `COOKIE_SECURE=false` para HTTP local. La contraseña de `root` se pasa únicamente a MySQL.
 
 Para un entorno nuevo, definí las contraseñas de MySQL y generá dos claves independientes, una para `JWT_SECRET` y otra para `MFA_HMAC_SECRET`. En PowerShell, este bloque genera dos valores Base64 de 32 bytes.
 
@@ -52,7 +56,7 @@ docker compose --env-file deploy/docker.db.env -f deploy/compose.db.yml up --wai
 docker compose --env-file deploy/docker.db.env --env-file deploy/docker.app.env -f deploy/compose.app.yml up --build --remove-orphans --wait --wait-timeout 180
 ```
 
-Abrí [GLG Corralón](http://127.0.0.1:8088). Para cambiar el puerto, editá `GLG_HTTP_PORT`. Usá `127.0.0.1` para Docker y `localhost` para Vite, así el navegador mantiene separadas las cookies. Nginx sirve React y reenvía `/api` a Spring desde el mismo origen. El Compose usa cookies sin `Secure` para el HTTP local. `--remove-orphans` retira el contenedor combinado `app` si quedó en el proyecto de aplicación anterior.
+Abrí [GLG Corralón](http://127.0.0.1:8088). Para cambiar el puerto, editá `GLG_HTTP_PORT`. Usá `127.0.0.1` para Docker y `localhost` para Vite, así el navegador mantiene separadas las cookies. Nginx sirve React y reenvía `/api` a Spring desde el mismo origen. `--remove-orphans` retira el contenedor combinado `app` si quedó en el proyecto de aplicación anterior.
 
 Para revisar el arranque o diagnosticar un fallo, consultá los logs de ambos proyectos.
 

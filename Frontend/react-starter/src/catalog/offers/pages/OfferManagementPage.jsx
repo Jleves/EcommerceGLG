@@ -5,6 +5,8 @@ import { listProducts } from '../../products/services/productService.js'
 import { OfferForm } from '../components/OfferForm.jsx'
 import { deleteOffer, listOffers } from '../services/offerService.js'
 
+const offerActionButton = 'rounded-xl px-4 py-2 font-semibold text-white shadow-sm transition duration-200 enabled:cursor-pointer motion-safe:enabled:hover:-translate-y-0.5 enabled:hover:shadow-md disabled:opacity-50'
+
 function ProductPicker({ onSelect, onCancel }) {
   const [draft, setDraft] = useState('')
   const [name, setName] = useState(undefined)
@@ -143,7 +145,7 @@ export function OfferManagementPage() {
     {confirming && <dialog ref={deleteDialog} aria-label="Terminar oferta" onCancel={(event) => { if (pending || needsReview) event.preventDefault(); else setConfirming(null) }} className="m-auto w-[min(94vw,30rem)] rounded-xl border-0 p-5 shadow-2xl backdrop:bg-slate-950/60">
       <h2 className="text-xl font-bold">Terminar oferta</h2>
       <p className="my-3">¿Confirmás terminar la oferta de {confirming.productoNombre}, variante ID {confirming.varianteId}? La fila se eliminará.</p>
-      <div className="flex justify-end gap-3"><button type="button" disabled={pending || needsReview} onClick={() => setConfirming(null)}>Cancelar</button><button type="button" disabled={pending || needsReview} onClick={terminate} className="rounded bg-red-700 px-4 py-2 text-white disabled:opacity-50">Confirmar terminación</button></div>
+      <div className="flex justify-end gap-3"><button type="button" disabled={pending || needsReview} onClick={() => setConfirming(null)}>Cancelar</button><button type="button" disabled={pending || needsReview} onClick={terminate} className="rounded bg-red-700 px-4 py-2 text-white disabled:opacity-50">Confirmar</button></div>
     </dialog>}
     {currentState.loading ? <p role="status">Cargando ofertas…</p> : currentState.error ? <div className="grid gap-3"><RequestError error={currentState.error} /><button type="button" onClick={refresh}>Reintentar</button></div> : <>
       {currentState.data.content.length === 0 ? <p role="status">No hay ofertas en esta página.</p> : <ul className="grid gap-3">
@@ -151,7 +153,10 @@ export function OfferManagementPage() {
           <h2 className="font-bold">{offer.productoNombre} · Variante ID {offer.varianteId}</h2>
           <p>{offer.sku ? `SKU ${offer.sku} · ` : ''}Precio de referencia {offer.precioReferencia} · Oferta {offer.precioOferta} · {offer.porcentajeDescuento === 0 ? '<1 %' : `${offer.porcentajeDescuento} %`}</p>
           <p>{offer.productoActivo && offer.varianteActiva ? 'Publicada' : 'Oculta temporalmente'} · {offer.disponible ? 'Disponible' : 'No disponible'}</p>
-          <div className="mt-3 flex gap-3"><button type="button" disabled={needsReview || pending} onClick={() => setEditing({ productId: offer.productoId, variantId: offer.varianteId })}>Editar</button><button type="button" disabled={needsReview || pending} onClick={() => setConfirming(offer)}>Terminar</button></div>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button type="button" className={`${offerActionButton} bg-slate-800 enabled:hover:bg-slate-950`} disabled={needsReview || pending} onClick={() => setEditing({ productId: offer.productoId, variantId: offer.varianteId })}>Editar</button>
+            <button type="button" className={`${offerActionButton} bg-[#B42318] enabled:hover:bg-[#912018]`} disabled={needsReview || pending} onClick={() => setConfirming(offer)}>Terminar</button>
+          </div>
         </li>)}
       </ul>}
       <nav aria-label="Páginas de ofertas" className="mt-6 flex gap-3"><button type="button" disabled={page === 0} onClick={() => setSearchParams({ page: String(page - 1) })}>Anterior</button><span>Página {page + 1} de {Math.max(1, currentState.data.totalPages)} · {currentState.data.totalElements} ofertas</span><button type="button" disabled={page + 1 >= currentState.data.totalPages} onClick={() => setSearchParams({ page: String(page + 1) })}>Siguiente</button></nav>
