@@ -1,0 +1,32 @@
+name: glg-corralon-app
+
+services:
+  frontend:
+    build: ../Frontend/react-starter
+    ports:
+      - "127.0.0.1:${GLG_HTTP_PORT:-8088}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  backend:
+    build: ../Backend/spring-starter
+    env_file:
+      - ./docker.app.env
+    networks: [default, database]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, http://127.0.0.1:8080/api/auth/csrf]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+networks:
+  database:
+    name: glg-corralon-db
+    external: true

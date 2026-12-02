@@ -104,9 +104,46 @@ function CampaignCarousel() {
 
 const homeComboLimit = 6
 
+function useCardRail(items) {
+  const ref = useRef(null)
+  const [position, setPosition] = useState({ previous: false, next: false })
+
+  useEffect(() => {
+    const rail = ref.current
+    if (!rail) return undefined
+    const updatePosition = () => setPosition({ previous: rail.scrollLeft > 2,
+      next: rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 2 })
+    updatePosition()
+    rail.addEventListener('scroll', updatePosition, { passive: true })
+    window.addEventListener('resize', updatePosition)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition)
+    observer?.observe(rail)
+    return () => { rail.removeEventListener('scroll', updatePosition); window.removeEventListener('resize', updatePosition); observer?.disconnect() }
+  }, [items])
+
+  function move(direction) {
+    const rail = ref.current
+    const card = rail?.querySelector('.product-card')
+    if (!rail || !card) return
+    const gap = parseFloat(window.getComputedStyle(rail).gap) || 0
+    rail.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap),
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
+
+  return { ref, position, move }
+}
+
+function RailControls({ rail, label, previousLabel, nextLabel }) {
+  return <div className="category-controls" role="group" aria-label={label}>
+    <button type="button" onClick={() => rail.move(-1)} disabled={!rail.position.previous} aria-label={previousLabel}><IconArrowLeft size={18} aria-hidden="true" /></button>
+    <button type="button" onClick={() => rail.move(1)} disabled={!rail.position.next} aria-label={nextLabel}><IconArrowRight size={18} aria-hidden="true" /></button>
+  </div>
+}
+
 function HomeCombos() {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const rail = useCardRail(result?.data?.content)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -132,13 +169,16 @@ function HomeCombos() {
           <h2 id="home-combos-title">Encontrá tu combo ideal</h2>
           <p>Productos que van juntos para que compres fácil y ahorres más.</p>
         </div>
-        <div className="category-actions"><Link to="/combos">Ver todos los combos →</Link></div>
+        <div className="category-actions">
+          <Link to="/combos">Ver todos los combos →</Link>
+          {(rail.position.previous || rail.position.next) && <RailControls rail={rail} label="Desplazar combos" previousLabel="Combos anteriores" nextLabel="Combos siguientes" />}
+        </div>
       </div>
       {!result ? <p role="status">Cargando combos…</p> : result.error ? <div className="combo-error">
         <p role="alert">No pudimos cargar los combos.</p>
         <button type="button" className="accent-button" onClick={retry}>Reintentar</button>
-      </div> : <div className="product-grid">
-        {result.data.content.slice(0, homeComboLimit).map((combo) => <ComboCard key={combo.id} combo={combo} heading="h3" allowAdd />)}
+      </div> : <div className="home-card-list home-combo-list" ref={rail.ref} aria-label="Combos destacados">
+        {result.data.content.slice(0, homeComboLimit).map((combo) => <ComboCard key={combo.id} combo={combo} heading="h3" featured />)}
       </div>}
     </div>
   </section>
@@ -148,9 +188,8 @@ export function HomePage() {
   const { catalog } = useOutletContext()
   const categories = catalog.data?.categories ?? []
   const visibleCategories = categories.slice(0, 8)
-  const offerRailRef = useRef(null)
-  const [offerRailPosition, setOfferRailPosition] = useState({ previous: false, next: false })
   const [offers, setOffers] = useState({ loading: true, data: null, error: null })
+  const offerRail = useCardRail(offers.data?.content)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -161,27 +200,6 @@ export function HomePage() {
     return () => controller.abort()
   }, [])
 
-  useEffect(() => {
-    const rail = offerRailRef.current
-    if (!rail) return undefined
-    const updatePosition = () => setOfferRailPosition({ previous: rail.scrollLeft > 2,
-      next: rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 2 })
-    updatePosition()
-    rail.addEventListener('scroll', updatePosition, { passive: true })
-    window.addEventListener('resize', updatePosition)
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition)
-    observer?.observe(rail)
-    return () => { rail.removeEventListener('scroll', updatePosition); window.removeEventListener('resize', updatePosition); observer?.disconnect() }
-  }, [offers.data])
-
-  function moveOfferRail(direction) {
-    const rail = offerRailRef.current
-    const card = rail?.querySelector('.product-card')
-    if (!rail || !card) return
-    const gap = parseFloat(window.getComputedStyle(rail).gap) || 0
-    rail.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap),
-      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-  }
 
   return <>
     <section className="home-hero"><div className="public-container hero-grid">
@@ -193,12 +211,16 @@ export function HomePage() {
       <article><IconBrandWhatsapp aria-hidden="true" /><div><h2>WhatsApp</h2><p>{whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer">Te ayudamos con tu compra.</a> : 'Te ayudamos con tu compra.'}</p></div></article>
       <article><IconBuildingStore aria-hidden="true" /><div><h2>Sucursal</h2><p><Link to="/contacto">Visitá nuestro local en General Roca.</Link></p></div></article>
     </div></section>
-    <section className="home-offers"><div className="public-container"><div className="section-heading"><div><span className="eyebrow">Oportunidades para aprovechar</span><h2>Eso que buscás, a mejor precio</h2><p>Descubrí las ofertas y llevate más por menos.</p></div><div className="category-actions"><Link to="/ofertas">Ver todas las ofertas →</Link>{(offers.data?.content.length ?? 0) > 1 && <div className="category-controls" aria-label="Desplazar ofertas"><button type="button" onClick={() => moveOfferRail(-1)} disabled={!offerRailPosition.previous} aria-label="Ofertas anteriores"><IconArrowLeft size={18} aria-hidden="true" /></button><button type="button" onClick={() => moveOfferRail(1)} disabled={!offerRailPosition.next} aria-label="Ofertas siguientes"><IconArrowRight size={18} aria-hidden="true" /></button></div>}</div></div>
-      {offers.loading ? <p role="status">Cargando ofertas…</p> : offers.error ? <p role="alert">No pudimos cargar las ofertas. Probá nuevamente más tarde.</p> : offers.data.content.length === 0 ? <p>Todavía no hay ofertas disponibles.</p> : <div className="offer-rail" ref={offerRailRef} aria-label="Ofertas destacadas">{offers.data.content.map((product) => <ProductCard key={product.id} product={product} />)}</div>}
+    <section className="home-offers"><div className="public-container"><div className="section-heading"><div><span className="eyebrow">Oportunidades para aprovechar</span><h2>Eso que buscás, a mejor precio</h2><p>Descubrí las ofertas y llevate más por menos.</p></div>
+      <div className="category-actions">
+        <Link to="/ofertas">Ver todas las ofertas →</Link>
+        {(offers.data?.content.length ?? 0) > 1 && <RailControls rail={offerRail} label="Desplazar ofertas" previousLabel="Ofertas anteriores" nextLabel="Ofertas siguientes" />}
+      </div></div>
+      {offers.loading ? <p role="status">Cargando ofertas…</p> : offers.error ? <p role="alert">No pudimos cargar las ofertas. Probá nuevamente más tarde.</p> : offers.data.content.length === 0 ? <p>Todavía no hay ofertas disponibles.</p> : <div className="home-card-list offer-rail" ref={offerRail.ref} aria-label="Ofertas destacadas">{offers.data.content.map((product) => <ProductCard key={product.id} product={product} />)}</div>}
     </div></section>
     <HomeCombos />
     <section className="home-categories"><div className="public-container"><div className="section-heading"><div><span className="eyebrow">Explorá por categoría</span><h2>Todo para tu obra</h2><p>Elegí lo que necesitás y encontrá materiales para cada proyecto.</p></div><div className="category-actions"><Link to="/catalog">Ver todas las categorías →</Link></div></div>
-      {catalog.loading ? <p role="status">Cargando categorías…</p> : catalog.error ? <p role="alert">No pudimos cargar las categorías. Probá nuevamente más tarde.</p> : categories.length === 0 ? <p>Todavía no hay categorías disponibles.</p> : <div className="category-ground"><div className="category-grid" aria-label="Categorías disponibles">{visibleCategories.map((category) => { const { Icon } = resolveCategoryIcon(category.icono); return <div className="category-stone" key={category.id}><Link className="category-card" to={`/catalog?categoriaId=${category.id}`}><span className="category-fasteners" aria-hidden="true"><i /><i /><i /><i /></span><div className="category-art"><Icon size={42} stroke={1.3} aria-hidden="true" /></div><div className="category-label"><strong>{category.nombre}</strong></div></Link></div> })}</div></div>}
+      {catalog.loading ? <p role="status">Cargando categorías…</p> : catalog.error ? <p role="alert">No pudimos cargar las categorías. Probá nuevamente más tarde.</p> : categories.length === 0 ? <p>Todavía no hay categorías disponibles.</p> : <div className="category-ground"><div className="category-grid" aria-label="Categorías disponibles">{visibleCategories.map((category) => { const { Icon } = resolveCategoryIcon(category.icono); return <div className="category-stone" key={category.id}><Link className="category-card" to={`/catalog?categoriaId=${category.id}`}><div className="category-art"><Icon size={42} stroke={1.3} aria-hidden="true" /></div><div className="category-label"><strong>{category.nombre}</strong></div></Link></div> })}</div></div>}
     </div></section>
     <section className="home-brands"><div className="public-container"><div className="section-heading"><div><span className="eyebrow">Marcas que nos acompañan</span><h2>Trabajamos con grandes marcas</h2></div></div><nav className="brand-track" aria-label="Marcas con las que trabajamos">{brandLogos.map((brand) => <Link key={brand.name} to={`/catalog?marca=${encodeURIComponent(brand.name)}`} aria-label={`Ver productos de ${brand.name}`}><img src={brand.src} alt={brand.name} loading="lazy" /></Link>)}</nav></div></section>
     <SubscriptionForms />
