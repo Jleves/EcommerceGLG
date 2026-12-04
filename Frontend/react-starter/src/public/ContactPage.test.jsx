@@ -38,7 +38,7 @@ describe('página de contacto', () => {
 
   it('muestra el WhatsApp y las redes con sus enlaces', () => {
     renderRoute()
-    expect(screen.getByRole('link', { name: '+54 9 298 440-0705' })).toHaveAttribute('href', 'https://wa.me/5492984400705')
+    expect(screen.getByRole('link', { name: '+54 9 298 440-6282' })).toHaveAttribute('href', 'https://wa.me/5492984406282')
     expect(screen.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://www.facebook.com/share/1CXLp6bNtK/')
     expect(screen.getByRole('link', { name: /Instagram/ })).toHaveAttribute('href', 'https://www.instagram.com/corralonglg?dlrf=MXFoOG43eXZ3eTl3NA==')
     expect(within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Contacto' })).toHaveAttribute('href', '/contacto')
@@ -54,7 +54,7 @@ describe('página de contacto', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     renderRoute()
     fireEvent.click(screen.getByRole('button', { name: 'Copiar número' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('+54 9 298 440-0705'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('+54 9 298 440-6282'))
     expect(screen.getByRole('status')).toHaveTextContent('Número copiado')
   })
 
@@ -63,6 +63,6 @@ describe('página de contacto', () => {
     renderRoute()
     fireEvent.click(screen.getByRole('button', { name: 'Copiar número' }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Seleccioná el número para copiarlo'))
-    expect(screen.getByRole('link', { name: '+54 9 298 440-0705' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '+54 9 298 440-6282' })).toBeInTheDocument()
   })
 })

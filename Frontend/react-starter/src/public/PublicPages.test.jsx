@@ -151,7 +151,7 @@ describe('catálogo público', () => {
 
   it('muestra el acceso flotante a WhatsApp solo en el home', () => {
     const home = renderRoute('/')
-    expect(screen.getByRole('link', { name: 'Chatear por WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5492984400705')
+    expect(screen.getByRole('link', { name: 'Chatear por WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5492984406282')
     home.unmount()
 
     const catalogPage = renderRoute('/catalog')
@@ -593,7 +593,7 @@ describe('catálogo público', () => {
     getPublicProduct.mockResolvedValue({ ...product, nombre: 'Cemento actualizado', images: [], variantes: [{ id: 12, sku: 'CEM-50', precioReferencia: 1200, disponible: true, caracteristicaNombre: 'Peso', valor: '50', unidad: 'kg' }] })
     await user.click(screen.getByRole('button', { name: 'Abrir carrito, 1 unidad' }))
     await user.click(await within(screen.getByRole('dialog', { name: 'Mi carrito' })).findByRole('button', { name: 'Pedir presupuesto' }))
-    await waitFor(() => expect(popup.location.href).toContain('https://wa.me/5492984400705?text='))
+    await waitFor(() => expect(popup.location.href).toContain('https://wa.me/5492984406282?text='))
     expect(new URL(popup.location.href).searchParams.get('text')).toBe('Hola, quisiera pedir un presupuesto:\n\nProducto: Cemento actualizado\nPresentación: Peso 50 kg\nCantidad: 1 unidad\nCódigo: CEM-50')
     expect(instrumentation.sendEvent).not.toHaveBeenCalled()
   })
@@ -607,7 +607,7 @@ describe('catálogo público', () => {
     await screen.findByRole('heading', { name: 'Cemento Portland' })
     getPublicProduct.mockResolvedValue({ ...product, nombre: 'Cemento actualizado', images: [], variantes: [{ id: 12, sku: null, precioReferencia: 1200, disponible: true, caracteristicaNombre: null, valor: null, unidad: null }] })
     await user.click(screen.getByRole('button', { name: 'Pedir presupuesto' }))
-    await waitFor(() => expect(popup.location.href).toContain('https://wa.me/5492984400705?text='))
+    await waitFor(() => expect(popup.location.href).toContain('https://wa.me/5492984406282?text='))
     expect(new URL(popup.location.href).searchParams.get('text')).toBe('Hola, quisiera pedir un presupuesto:\n\nProducto: Cemento actualizado\nCantidad: 1 unidad')
     expect(instrumentation.sendEvent).toHaveBeenCalledTimes(1)
   })
