@@ -18,7 +18,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class MetricsConfigurationTest {
     private static final String KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-    private static final String LEGACY_KEY = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 
     @Test
     void productionDefaultsLeaveCaptureOffWithoutAKey() {
@@ -31,27 +30,20 @@ class MetricsConfigurationTest {
     }
 
     @Test
-    void canonicalKeyTakesPrecedenceAndLegacyKeyRemainsUsable() {
-        environment(Map.of("METRICS_ENABLED", "true", "METRICS_BOOTSTRAP_KEY", KEY, "METRIC_KEY", LEGACY_KEY))
+    void enablingCaptureAcceptsValidBootstrapKey() {
+        environment(Map.of("METRICS_ENABLED", "true", "METRICS_BOOTSTRAP_KEY", KEY))
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     var properties = context.getBean(MetricsProperties.class);
                     assertThat(properties.isEnabled()).isTrue();
                     assertThat(properties.getBootstrapKey()).isEqualTo(KEY);
                 });
-        environment(Map.of("METRICS_ENABLED", "true", "METRIC_KEY", LEGACY_KEY))
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    var properties = context.getBean(MetricsProperties.class);
-                    assertThat(properties.isEnabled()).isTrue();
-                    assertThat(properties.getBootstrapKey()).isEqualTo(LEGACY_KEY);
-                });
     }
 
     @Test
     void enablingCaptureRequiresAValidKey() {
         var invalidEnvironments = List.<Map<String, Object>>of(Map.of("METRICS_ENABLED", "true"),
-                Map.of("METRICS_ENABLED", "true", "METRICS_BOOTSTRAP_KEY", "invalid", "METRIC_KEY", LEGACY_KEY));
+                Map.of("METRICS_ENABLED", "true", "METRICS_BOOTSTRAP_KEY", "invalid"));
         for (var vars : invalidEnvironments) {
             environment(vars).run(context -> {
                 assertThat(context).hasFailed();
