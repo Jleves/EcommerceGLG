@@ -37,4 +37,4 @@ export const brandLogos = [
   { name: 'Loma Negra', src: lomaNegraLogo },
   { name: 'Mapei', src: mapeiLogo },
 ]
-export const whatsappNumber = '5492984400705'
+export const whatsappNumber = '5492984406282'
